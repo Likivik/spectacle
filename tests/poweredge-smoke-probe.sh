@@ -48,6 +48,18 @@ echo "system state: $ST"
 case "$ST" in
     running) ok "system state running" ;;
     degraded) ok "system state degraded (a unit failed; see below)" ;;
+    starting)
+        # The probe itself is a job, so a healthy boot can sit in `starting`
+        # until this script exits. Accept it only when nothing else is in
+        # flight; anything else is a real half-boot.
+        OTHERS=$(timeout 10 systemctl list-jobs --no-legend --plain 2>/dev/null \
+            | awk '{print $1}' | grep -v '^$' | grep -Ev "^($BENIGN)$" | wc -l)
+        if [ "$OTHERS" -eq 0 ]; then
+            ok "system state starting with only the probe in flight"
+        else
+            fail boot "system state is 'starting' with $OTHERS other job(s) in flight"
+        fi
+        ;;
     *)
         fail boot "system state is '$ST' after 120s"
         echo "--- jobs still in flight --"

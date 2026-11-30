@@ -109,8 +109,7 @@ YAML
   secretPathsFile = pkgs.writeText "poweredge-smoke-secrets-list"
     (lib.concatStringsSep "\n" secretPaths + "\n");
 
-  adminPassFile = config.sops.secrets."nextcloud/admin-password".path;
-  adminUser = config.services.nextcloud.config.adminuser or "admin";
+  adminUser = "admin";
 
   # Nextcloud's password_policy app forbids "simple" passwords, so the shared dummy
   # (no digit, no uppercase) is rejected and the admin login is a 401. nixpkgs' own
@@ -144,13 +143,35 @@ in
   # admin login is a 401. nixpkgs' own nextcloud tests use a policy-compliant value
   # (nixos/tests/nextcloud/default.nix: adminpass = "+CVpTwaOEktxsFc6") and say why.
   #
-  # Honest cost: the DAV password now comes from this file, not from sops, so it no
-  # longer proves the sops delivery path for THAT credential. The worker shared
-  # secret still does (it is read from LoadCredential and must be accepted by the
-  # app over OCS), and "every declared secret rendered non-empty" still covers the
-  # sops pipeline itself.
-  services.nextcloud.config.adminpassFile = lib.mkForce "${smokeAdminPassFile}";
+  # 26.11 removed config.adminuser / config.adminpassFile: they only acted at
+  # install time, so changing them later silently did nothing. The module now
+  # always installs without an admin; create one below, in the guest.
   services.ocrflow.davPasswordFile = lib.mkForce "${smokeAdminPassFile}";
+
+  # Create the admin after nextcloud-setup has installed the instance. The
+  # probe's DAV login uses these same credentials, so a missing admin is a
+  # hard smoke failure, not a skipped check.
+  systemd.services.smoke-nextcloud-admin = {
+    description = "poweredge-smoke: create the Nextcloud admin user";
+    after = [ "nextcloud-setup.service" ];
+    requires = [ "nextcloud-setup.service" ];
+    before = [ "vmcheck-poweredge.service" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      Environment = [ "OC_PASS_FILE=${smokeAdminPassFile}" ];
+      ExecStart = pkgs.writeShellScript "poweredge-smoke-admin" ''
+        set -eu
+        OCC=${config.services.nextcloud.occ}/bin/nextcloud-occ
+        if "$OCC" user:info ${adminUser} >/dev/null 2>&1; then
+          exit 0
+        fi
+        OC_PASS="$(cat "$OC_PASS_FILE")" "$OCC" user:add --password-from-env ${adminUser}
+        "$OCC" group:adduser admin ${adminUser}
+      '';
+    };
+  };
 
   # --- guest networking ---
   systemd.network.enable = lib.mkForce false;

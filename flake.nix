@@ -30,9 +30,6 @@
       };
     };
     hermes-agent = {
-      # Pinned by commit, not by tag: a tag re-resolves on every rebuild and
-      # silently rewrites flake.lock, so hosts drift. 8fc03744 = v0.23.4
-      # (released 2026-11-24).
       url = "github:NousResearch/hermes-agent/8fc0374447313e276f6b9a2764bfc750190c966a";
       inputs.nixpkgs.follows = "nixpkgs";
     };
@@ -91,6 +88,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     torrserver.url = "github:YouROK/TorrServer";
+    trilium-notes = {
+      url = "github:TriliumNext/Trilium/a485e8838530bcbd1c7e750940204255ccbae94d";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     uv2nix = {
       url = "github:pyproject-nix/uv2nix";
       inputs = {

@@ -89,7 +89,7 @@
     };
     torrserver.url = "github:YouROK/TorrServer";
     trilium-notes = {
-      url = "github:TriliumNext/Trilium/a485e8838530bcbd1c7e750940204255ccbae94d";
+      url = "github:TriliumNext/Trilium/43a3cda3b05fa128b72ee066cab23669a103bf9b";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     uv2nix = {

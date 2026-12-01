@@ -48,9 +48,9 @@
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Upstream, pinned to a RELEASE TAG. The tag matters: flake.lock is the only
-    # thing that would otherwise move this input, and a tag pin is what keeps a
-    # plain  from silently walking the agent forward.
+    # Upstream, pinned by commit. 8fc03744 = v0.23.4 (released 2026-11-24):
+    # a tag re-resolves on every rebuild and silently rewrites flake.lock, so
+    # hosts drift — same reason the generated flake.nix records the commit.
     #
     # v2026.9.24 (Hermes 0.21.5) is the floor for the restart-safe cron fix
     # (upstream #111484, first shipped v2026.9.21): before it a SUCCESSFUL
@@ -64,7 +64,7 @@
     # an aspect — two definitions conflict and break 
     # (and its check-flake-file guard) outright.
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent/v0.23.1";
+      url = "github:NousResearch/hermes-agent/8fc0374447313e276f6b9a2764bfc750190c966a";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     llm-agents = {

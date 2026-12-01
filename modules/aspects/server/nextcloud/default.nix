@@ -192,9 +192,10 @@
         ReadWritePaths = [ "/tank/nextcloud" "/var/lib/nextcloud" ];
       };
 
-      # ocrflow reads a PDF's page count at claim time. Give PHP-FPM the
-      # pdfinfo binary; without it the app falls back to a size estimate.
-      systemd.services.nextcloud-phpfpm.path = [ pkgs.poppler-utils ];
+      # ocrflow reads a PDF's page count at claim time. PHP-FPM's pool
+      # overrides PATH with the system profile, so poppler must be installed
+      # there (not only on the unit) for `pdfinfo` to be reachable.
+      environment.systemPackages = [ pkgs.poppler-utils ];
 
       systemd.services.nextcloud-disable-app-api = {
         description = "Disable AppAPI — unnecessary bundled app";

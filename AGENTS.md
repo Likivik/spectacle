@@ -200,7 +200,8 @@ Do **not** point CI at `nix build .#checks`: that set includes `serenity-smoke-v
 and the `*-boot` VM tests, none of which can finish on a hosted runner. Membership
 is an explicit list for exactly that reason.
 
-A green PR is **not** permission to deploy — see the deploy flow below.
+A green PR is **not** permission to deploy — and an unmerged branch is **not** a
+deploy source. See the deploy flow below.
 
 ## Repo Location
 
@@ -231,6 +232,10 @@ This repo uses **jj** (Jujutsu) on top of git. jj is the primary VCS.
 2. **Never create git worktrees, and never work in the shared checkout.** Parallel work is isolated per session by a jj *workspace* (see "Session isolation" above); `jj new` only starts another change inside the workspace you are already in.
 
 3. **Deploy flow — pre-deploy checks always before building/pushing:**
+
+   ⚠ **Deploy only from merged `main`.** Never deploy a feature branch, even a
+   smoke-tested one. Merge the PR first, fetch, and confirm the commit you will
+   deploy is on `main`. The deployed config must be reproducible from `main`.
 
    ⚠ **Never deploy without an explicit go-ahead for that specific deploy.**
    Permission to edit, commit, push or merge does NOT cover running

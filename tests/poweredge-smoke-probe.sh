@@ -43,7 +43,11 @@ for i in $(seq 1 90); do
     fi
     sleep 2
 done
-ST=$(timeout 10 systemctl is-system-running 2>/dev/null || echo probe-timeout)
+ST=$(timeout 10 systemctl is-system-running 2>/dev/null) || true
+# `is-system-running` prints `degraded`/`starting` and exits non-zero. Without
+# this guard the `|| echo probe-timeout` appended a second line, so the case
+# below never matched `degraded` and allowed failures still failed the boot gate.
+[ -n "$ST" ] || ST=probe-timeout
 echo "system state: $ST"
 JOBS_OTHER=$(timeout 10 systemctl list-jobs --no-legend --plain 2>/dev/null \
     | awk '{print $1}' | grep -v '^$' | grep -Ev "^($BENIGN)$" | wc -l)

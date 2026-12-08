@@ -21,6 +21,7 @@
       # Re-enable once plugin SDK integration lands.
       # den.aspects.server.immich-nc-bridge
       den.aspects.server.trilium
+      den.aspects.server.flowplan
       den.aspects.server.nc-rag
     ];
 

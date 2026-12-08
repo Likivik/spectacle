@@ -219,6 +219,10 @@
           "hermes/synthetic-api-key" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };
           # Nextcloud CalDAV (calendar + tasks) for the agent
           "hermes/nextcloud-app-password" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };
+          # Flowplan's personal API token for its MCP endpoint (:8092/api/mcp).
+          # The gateway reads it as FLOWPLAN_MCP_TOKEN and config.yaml refers to
+          # it as ${FLOWPLAN_MCP_TOKEN}, so the literal never lives in config.
+          "flowplan/mcp-token" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };
           # Gateway API listeners (default :8642, salem :8643)
           "hermes/api-server-key" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };
           "hermes/salem-api-server-key" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };
@@ -247,6 +251,21 @@
           "email/gmail/account2/adress" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0400"; };
           "email/gmail/account2/app-password" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0400"; };
         };
+
+        # Flowplan MCP: the gateway gets the personal API token as an env var, so
+        # config.yaml can say ${FLOWPLAN_MCP_TOKEN} instead of holding the value.
+        sops.templates."hermes/flowplan-env" = {
+          owner = "hermes";
+          group = "hermes";
+          mode = "0600";
+          content = "FLOWPLAN_MCP_TOKEN=${config.sops.placeholder."flowplan/mcp-token"}\n";
+        };
+
+        # APPENDED, not replaced: the gateway's own env files stay in place, and
+        # sops-install-secrets already orders ahead of the unit through the
+        # aspect's Wants/After. hermes-gateway is a *user* unit, not a system one.
+        systemd.user.services.hermes-gateway.serviceConfig.EnvironmentFile =
+          lib.mkAfter [ config.sops.templates."hermes/flowplan-env".path ];
 
         # ── Cutover complete (Stage B, 2026-10-05) ───────────────────────
         # Erebus is stopped AND masked, so the gateways may start here again.

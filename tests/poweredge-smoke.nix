@@ -255,6 +255,9 @@ in
   systemd.services."qdrant".enable = lib.mkForce false;
   systemd.services."podman-collabora-code".enable = lib.mkForce false;
   systemd.services."tailscale-serve".enable = lib.mkForce false;
+  # Same reason, same shape: the Flowplan tunnel unit runs `tailscale serve`,
+  # which cannot work in a guest with tailscale forced off above.
+  systemd.services."tailscale-serve-flowplan".enable = lib.mkForce false;
 
   # The store optimiser hard-links store paths, which cannot work on the guest's
   # virtiofs mount ("Stale file handle"). It is timer-driven, so whether it fires

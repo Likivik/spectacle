@@ -1,0 +1,92 @@
+{ den, inputs, lib, pkgs, ... }:
+
+{
+  den.aspects.server.flowplan = {
+    nixos = { config, lib, pkgs, ... }: {
+      virtualisation.podman.enable = lib.mkDefault true;
+
+      # Flowplan's image runs as uid/gid 1000 by default (PUID/PGID below keep
+      # it there), so the bind-mount target must be owned by 1000:1000 — a
+      # named system user would get an unpredictable uid and the container
+      # could not write /app/data.
+      systemd.tmpfiles.rules = [
+        "d /var/lib/flowplan 0750 1000 1000 - -"
+        "d /var/lib/flowplan/data 0750 1000 1000 - -"
+      ];
+
+      # The setup token is generated ON THE HOST, not shipped from sops: no sops
+      # identity for this host is reachable from the machine running the deploy,
+      # and a literal secret in the Nix store is forbidden. The file is root-only
+      # 0400 and survives reboots; delete it once the first account exists.
+      virtualisation.oci-containers.containers.flowplan = {
+        image = "ghcr.io/yannicschuller/flowplan@sha256:156e0e6dc4b6a27ef2f24f87f4e8887c23ecfc726fc1ab1649c5d5d4b19ff277";
+        autoStart = true;
+        environmentFiles = [ "/run/flowplan.env" ];
+        environment = {
+          FLOWPLAN_DATA_DIR = "/app/data";
+          FLOWPLAN_INSTALL_METHOD = "docker-compose";
+          PUID = "1000";
+          PGID = "1000";
+        };
+        volumes = [ "/var/lib/flowplan/data:/app/data:Z" ];
+        ports = [ "127.0.0.1:3100:3000" ];
+        extraOptions = [ "--pull=missing" ];
+      };
+
+      # preStart runs as root before the container starts: mint the token once,
+      # then render the env file the unit feeds to podman as --env-file.
+      systemd.services."podman-flowplan".preStart = ''
+        set -eu
+        token_file=/var/lib/flowplan/setup-token
+        if [ ! -s "$token_file" ]; then
+          (umask 077; ${pkgs.openssl}/bin/openssl rand -hex 24 > "$token_file")
+        fi
+        install -m 0400 /dev/null /run/flowplan.env
+        printf 'APP_URL=https://poweredge.oryx-galaxy.ts.net:8092\nFLOWPLAN_SETUP_TOKEN=%s\n' \
+          "$(cat "$token_file")" > /run/flowplan.env
+      '';
+
+      systemd.services."tailscale-serve-flowplan" = {
+        description = "Expose Flowplan on the tailnet over HTTPS (tailscale serve)";
+        after = [ "tailscaled.service" "tailscaled-autoconnect.service" "multi-user.target" ];
+        wants = [ "tailscaled.service" ];
+        wantedBy = [ "multi-user.target" ];
+        path = with pkgs; [ tailscale coreutils config.system.path ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        script = ''
+          tailscale-wait-running
+          tailscale serve --bg --https=8092 http://127.0.0.1:3100
+        '';
+      };
+
+      # Nightly snapshot: SQLite .backup plus a tar of the data dir, 14 days.
+      # The DB filename is not fixed across versions, so the glob is deliberate
+      # and a miss logs instead of failing the unit.
+      systemd.services."flowplan-backup" = {
+        description = "Snapshot Flowplan data to /tank/backups";
+        serviceConfig.Type = "oneshot";
+        path = with pkgs; [ sqlite coreutils gzip findutils ];
+        script = ''
+          set -eu
+          dst=/tank/backups/poweredge/flowplan
+          mkdir -p "$dst"
+          stamp=$(${pkgs.coreutils}/bin/date +%F-%H%M)
+          for db in /var/lib/flowplan/data/*.db; do
+            [ -e "$db" ] || { echo "no sqlite file yet" >&2; break; }
+            sqlite3 "$db" ".backup '$dst/db-$stamp.sqlite'"
+          done
+          tar -C /var/lib/flowplan -czf "$dst/data-$stamp.tar.gz" data
+          find "$dst" -type f -mtime +14 -delete
+        '';
+      };
+
+      systemd.timers."flowplan-backup" = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = { OnCalendar = "*-*-* 03:20:00"; Persistent = true; };
+      };
+    };
+  };
+}

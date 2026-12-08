@@ -328,7 +328,20 @@ This repo uses **jj** (Jujutsu) on top of git. jj is the primary VCS.
      validates exactly that fresh-boot path — a switch does not exercise it.
    - To avoid a reboot entirely, bump **only** the input you need (e.g. `nix flake update
      hermes-agent`) and leave nixpkgs pinned: userspace-only changes take effect on switch.
-   - `--elevate=sudo` is required for remote deploys (NOPASSWD sudo on `likivik`); old form `--use-remote-sudo` is obsolete.
+   - ⚠ **A switch that changes a `sops.templates` entry can exit red while the host is
+     fine.** `switch-to-configuration` stops and starts the `hermes-*` user units before
+     `sops-install-secrets.service` runs, so a unit whose `EnvironmentFile` is that
+     render fails its start ("Failed to start user unit hermes-gateway.service") and the
+     switch returns status 4 / NOPERMISSION — and then `Restart=always` brings the unit
+     back a minute later, with the file present and working. Diagnose before reacting:
+     check `systemctl --user -M hermes@.host is-active hermes-gateway.service`, the
+     render under `/run/secrets/rendered/hermes/`, and that the value is in
+     `/proc/<MainPID>/environ`. Re-running the switch once the render exists is a
+     no-op that exits clean. Never "fix" it by pasting the secret back into config.
+   - A detached `systemd-run` launch leaves nothing behind when the unit is transient
+     (`--collect`): "unit could not be found" afterwards means it finished or never
+     started, so verify by state (generation, unit uptime, `/run/current-system`) and
+     never by the transient unit's existence.
    - `--flake .#<hostname>` must match the *target*, never the calling host.
 
 4. **Each host builds its own closure.** No central build host — `--build-host` and `--target-host` point to the same machine.

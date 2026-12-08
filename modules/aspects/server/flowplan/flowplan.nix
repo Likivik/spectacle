@@ -68,17 +68,24 @@
       systemd.services."flowplan-backup" = {
         description = "Snapshot Flowplan data to /tank/backups";
         serviceConfig.Type = "oneshot";
-        path = with pkgs; [ sqlite coreutils gzip findutils ];
+        path = with pkgs; [ sqlite coreutils gnutar gzip findutils ];
         script = ''
           set -eu
           dst=/tank/backups/poweredge/flowplan
           mkdir -p "$dst"
           stamp=$(${pkgs.coreutils}/bin/date +%F-%H%M)
-          for db in /var/lib/flowplan/data/*.db; do
-            [ -e "$db" ] || { echo "no sqlite file yet" >&2; break; }
+          found=0
+          # The live database is flowplan.sqlite; older/newer builds may use
+          # another name, so both extensions are tried. WAL and SHM are skipped
+          # because sqlite's own .backup produces a consistent copy.
+          for db in /var/lib/flowplan/data/*.sqlite /var/lib/flowplan/data/*.db; do
+            [ -e "$db" ] || continue
+            case "$db" in *-wal|*-shm) continue ;; esac
             sqlite3 "$db" ".backup '$dst/db-$stamp.sqlite'"
+            found=1
           done
-          tar -C /var/lib/flowplan -czf "$dst/data-$stamp.tar.gz" data
+          [ "$found" = 1 ] || echo "no sqlite database found" >&2
+          tar -C /var/lib/flowplan/data -czf "$dst/files-$stamp.tar.gz" uploads logs 2>/dev/null || true
           find "$dst" -type f -mtime +14 -delete
         '';
       };

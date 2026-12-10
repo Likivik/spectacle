@@ -171,9 +171,20 @@ fi
 echo "--- critical hermes units (state matters for a reboot) ---"
 for u in hermes-gateway; do
   S=$(timeout 15 sudo -u hermes XDG_RUNTIME_DIR="/run/user/$UID_H" systemctl --user is-active "$u" 2>/dev/null || true)
+  # A guest that has only just booted can still be inside ExecStartPre
+  # (pm-reconcile, db-swap): "activating" there is a timing race, not a broken
+  # unit. Give it up to 150s to settle before calling it failed.
+  for _ in $(seq 1 60); do
+    [ "$S" = activating ] || break
+    sleep 5
+    S=$(timeout 15 sudo -u hermes XDG_RUNTIME_DIR="/run/user/$UID_H" systemctl --user is-active "$u" 2>/dev/null || true)
+  done
   echo "  $u -> ${S:-unknown}"
   if [ "$S" != active ]; then
     timeout 15 sudo -u hermes XDG_RUNTIME_DIR="/run/user/$UID_H" systemctl --user status "$u" --no-pager -l 2>&1 | sed -n '2,8p' || true
+    echo "--- journal for $u ---"
+    timeout 20 sudo -u hermes XDG_RUNTIME_DIR="/run/user/$UID_H" journalctl --user -u "$u" -n 200 --no-pager 2>&1 | grep -v "pm-reconcile" | tail -45 || true
+    echo "--- end journal for $u ---"
   fi
   [ "$S" = active ] || USER_FAILED="$USER_FAILED $u"
 done
@@ -419,6 +430,14 @@ US=$(id -u salem 2>/dev/null || true)
 if [ -n "$US" ]; then
   SALEM_STATE=$(timeout 30 sudo -u salem XDG_RUNTIME_DIR="/run/user/$US" \
     systemctl --user is-active hermes-gateway-salem 2>/dev/null || true)
+  # Same cold-reconcile race as the default gateway: her unit runs its own
+  # `hermes pm install` in ExecStartPre, so give it time to settle.
+  for _ in $(seq 1 60); do
+    [ "$SALEM_STATE" = activating ] || break
+    sleep 5
+    SALEM_STATE=$(timeout 30 sudo -u salem XDG_RUNTIME_DIR="/run/user/$US" \
+      systemctl --user is-active hermes-gateway-salem 2>/dev/null || true)
+  done
   if [ "$SALEM_STATE" = active ]; then
     SPID=$(timeout 30 sudo -u salem XDG_RUNTIME_DIR="/run/user/$US" \
       systemctl --user show -p MainPID --value hermes-gateway-salem 2>/dev/null || true)

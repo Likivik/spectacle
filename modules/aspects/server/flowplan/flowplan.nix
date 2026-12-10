@@ -27,6 +27,10 @@
           FLOWPLAN_INSTALL_METHOD = "docker-compose";
           PUID = "1000";
           PGID = "1000";
+          # Host networking (below) puts the server in the host's namespace, so
+          # it must not listen on every interface: the tailnet must reach it only
+          # through tailscale serve, which terminates TLS.
+          HOSTNAME = "127.0.0.1";
           # Two-way calendar sync with the Nextcloud on this same host. The
           # server address resolves to a tailnet (private) IP, which the CalDAV
           # client refuses by default as an SSRF guard, so private targets are
@@ -37,8 +41,14 @@
           FLOWPLAN_CALDAV_ALLOWED_HOSTS = "poweredge.oryx-galaxy.ts.net";
         };
         volumes = [ "/var/lib/flowplan/data:/app/data:Z" ];
-        ports = [ "127.0.0.1:3100:3000" ];
-        extraOptions = [ "--pull=missing" ];
+        # Host networking is deliberate: on the podman bridge the container
+        # cannot reach the host at all (neither the tailnet address nor the
+        # bridge gateway), which makes CalDAV sync with the Nextcloud on this
+        # machine impossible. Sharing the host namespace lets it dial the real
+        # hostname over https, which Nextcloud already trusts — no firewall
+        # opening and no plain-http credentials. The published port goes away
+        # with it; tailscale serve points at the app's own port instead.
+        extraOptions = [ "--pull=missing" "--network=host" ];
       };
 
       # preStart runs as root before the container starts: mint the token once,
@@ -66,7 +76,7 @@
         };
         script = ''
           tailscale-wait-running
-          tailscale serve --bg --https=8092 http://127.0.0.1:3100
+          tailscale serve --bg --https=8092 http://127.0.0.1:3000
         '';
       };
 

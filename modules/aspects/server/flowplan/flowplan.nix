@@ -27,6 +27,14 @@
           FLOWPLAN_INSTALL_METHOD = "docker-compose";
           PUID = "1000";
           PGID = "1000";
+          # Two-way calendar sync with the Nextcloud on this same host. The
+          # server address resolves to a tailnet (private) IP, which the CalDAV
+          # client refuses by default as an SSRF guard, so private targets are
+          # allowed — but only for the one host named below, so the opening stays
+          # as narrow as the feature allows.
+          FLOWPLAN_CALDAV_SYNC = "on";
+          FLOWPLAN_CALDAV_ALLOW_PRIVATE = "true";
+          FLOWPLAN_CALDAV_ALLOWED_HOSTS = "poweredge.oryx-galaxy.ts.net";
         };
         volumes = [ "/var/lib/flowplan/data:/app/data:Z" ];
         ports = [ "127.0.0.1:3100:3000" ];

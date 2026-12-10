@@ -225,8 +225,6 @@ in
           group = "hermes";
           mode = "0600";
         };
-        # Added so LiteLLM (graphiti-free pool) can read them at runtime.
-        # Keys already present in secrets/erebus/secrets.yaml (encrypted).
         "hermes-mitmproxy/llm-providers/groq/api-key" = {
           sopsFile = ../../../secrets/erebus/secrets.yaml;
           owner = "hermes";
@@ -240,19 +238,6 @@ in
           mode = "0600";
         };
         "hermes-mitmproxy/llm-providers/mistral/api-key" = {
-          sopsFile = ../../../secrets/erebus/secrets.yaml;
-          owner = "hermes";
-          group = "hermes";
-          mode = "0600";
-        };
-        # Langfuse — LiteLLM proxy traces (project: graphiti-litellm)
-        "langfuse/graphiti-litellm/public-key" = {
-          sopsFile = ../../../secrets/erebus/secrets.yaml;
-          owner = "hermes";
-          group = "hermes";
-          mode = "0600";
-        };
-        "langfuse/graphiti-litellm/secret-key" = {
           sopsFile = ../../../secrets/erebus/secrets.yaml;
           owner = "hermes";
           group = "hermes";

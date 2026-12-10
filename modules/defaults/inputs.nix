@@ -75,9 +75,8 @@
       url = "github:SEIAROTg/quadlet-nix";
     };
 
-    # For packaging graphiti-mcp-server from its uv.lock (its pyproject.toml
-    # has no [build-system] block — only installable via uv). uv2nix turns
-    # uv.lock into Nix derivations.
+    # uv2nix turns uv.lock files into Nix derivations (used by uv2nix-based
+    # sub-flakes).
     pyproject-nix = {
       url = "github:pyproject-nix/pyproject.nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -94,13 +93,5 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Sub-flake: graphiti-mcp-server packaged via uv2nix from uv.lock.
-    graphiti-mcp-workspace = {
-      url = "path:./pkgs/graphiti/mcp-workspace";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.uv2nix.follows = "uv2nix";
-      inputs.pyproject-nix.follows = "pyproject-nix";
-      inputs.pyproject-build-systems.follows = "pyproject-build-systems";
-    };
   };
 }

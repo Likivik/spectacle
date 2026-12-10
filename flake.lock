@@ -674,31 +674,6 @@
         "type": "github"
       }
     },
-    "graphiti-mcp-workspace": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "pyproject-build-systems": [
-          "pyproject-build-systems"
-        ],
-        "pyproject-nix": [
-          "pyproject-nix"
-        ],
-        "uv2nix": [
-          "uv2nix"
-        ]
-      },
-      "locked": {
-        "path": "./pkgs/graphiti/mcp-workspace",
-        "type": "path"
-      },
-      "original": {
-        "path": "./pkgs/graphiti/mcp-workspace",
-        "type": "path"
-      },
-      "parent": []
-    },
     "hermes-agent": {
       "inputs": {
         "flake-parts": "flake-parts_3",
@@ -2729,7 +2704,6 @@
         "dms-plugin-registry": "dms-plugin-registry",
         "flake-file": "flake-file",
         "flake-parts": "flake-parts_2",
-        "graphiti-mcp-workspace": "graphiti-mcp-workspace",
         "hermes-agent": "hermes-agent",
         "hermes-webui": "hermes-webui",
         "home-manager": "home-manager_2",

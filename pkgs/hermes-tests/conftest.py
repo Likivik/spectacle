@@ -2,7 +2,7 @@
 
 These tests live in pkgs/hermes-tests/ and assert on the *committed* Nix
 source in the repo (config-contract tests) as well as runtime behaviour
-(connectivity / graphiti extraction, gated behind @pytest.mark.live).
+(connectivity, gated behind @pytest.mark.live).
 """
 from pathlib import Path
 
@@ -34,25 +34,7 @@ def hermes_dir() -> Path:
 
 
 @pytest.fixture(scope="session")
-def litellm_nix(hermes_dir: Path) -> str:
-    return (hermes_dir / "_litellm.nix").read_text()
-
-
-@pytest.fixture(scope="session")
-def graphiti_nix(hermes_dir: Path) -> str:
-    return (hermes_dir / "_graphiti.nix").read_text()
-
-
-@pytest.fixture(scope="session")
 def agent_nix(hermes_dir: Path) -> str:
     return (hermes_dir / "hermes-agent.nix").read_text()
 
 
-@pytest.fixture(scope="session")
-def litellm_pkg_nix() -> str:
-    return (REPO_ROOT / "pkgs" / "litellm.nix").read_text()
-
-
-@pytest.fixture(scope="session")
-def expression_pkg_nix() -> str:
-    return (REPO_ROOT / "pkgs" / "expression.nix").read_text()

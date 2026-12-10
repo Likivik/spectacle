@@ -20,15 +20,6 @@
       url = "github:hercules-ci/flake-parts";
       inputs.nixpkgs-lib.follows = "nixpkgs";
     };
-    graphiti-mcp-workspace = {
-      url = "path:./pkgs/graphiti/mcp-workspace";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-        pyproject-build-systems.follows = "pyproject-build-systems";
-        pyproject-nix.follows = "pyproject-nix";
-        uv2nix.follows = "uv2nix";
-      };
-    };
     hermes-agent = {
       url = "github:NousResearch/hermes-agent/8fc0374447313e276f6b9a2764bfc750190c966a";
       inputs.nixpkgs.follows = "nixpkgs";

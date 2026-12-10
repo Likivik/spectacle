@@ -275,7 +275,7 @@ This repo uses **jj** (Jujutsu) on top of git. jj is the primary VCS.
    # 2. Serenity only: boot the WHOLE new host in a VM before anything touches
    #    disk. Builds the real toplevel and asserts: no failed system units
    #    outside a documented allowlist, the hermes user units (gateway,
-   #    dashboard, graphiti), linger + the user bus, and that the upstream
+   #    dashboard), linger + the user bus, and that the upstream
    #    `systemd-run --user --scope` primitive works (cron dispatch needs it).
    #    ~5-10 min; prints SERENITY_SMOKE_PASS or SERENITY_SMOKE_FAIL.
    #    Note: it inherits everything except real hardware/secrets, so a green

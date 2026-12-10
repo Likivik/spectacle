@@ -83,7 +83,7 @@
       });
 
       # Extra (non-default) Hermes profiles. `default` stays hardcoded below for
-      # zero churn; these get parameterized gateway units + graphiti wiring.
+      # zero churn; these get parameterized gateway units.
       # apiPort: per-profile gateway API listener (each profile owns its own
       # port; default = 8642, first extra = 8643, ...).apiKeySecret: sops path
       # for that profile's API_SERVER_KEY.
@@ -107,20 +107,13 @@
           # Nothing calls her API listener; it existed only because her unit
           # inherited the default profile's env file.
           apiEnabled = false;
-          # No graphiti for her: the activation installer used to flip
-          # memory.provider and symlink the plugin for every profile
-          # unconditionally, which is how it came back after the migration.
-          graphiti = false;
         }
       ];
 
-      graphitiConfig = import ./_graphiti.nix { inherit config pkgs lib; };
-      # The agent's own bge-m3 embedder (:8081, used by graphiti's vector
-      # search). Skipped on serenity — see the gate in the mkMerge below.
+      # The agent's own bge-m3 embedder (:8081). Skipped on serenity — see
+      # the gate in the mkMerge below.
       llamaConfigRaw = import ./_llama.nix { inherit config pkgs lib; };
-      graphitiMemoryConfig = import ./_hermes-graphiti.nix { inherit config pkgs lib; extraProfiles = extraHermesProfiles; };
       playwrightConfig = import ./_playwright.nix { inherit config pkgs lib; };
-      litellmConfig = import ./_litellm.nix { inherit config pkgs lib; };
 
       # ── Secrets → env, done by sops-nix instead of by us ──────────────
       #
@@ -354,15 +347,12 @@
         }
       ) extraHermesProfiles);
     in lib.mkMerge [
-      graphitiConfig
       # Gate by host, the same idiom nc-rag uses for its host-specific units:
       # serenity already runs an identical bge-m3 embedder for nc-rag (same
       # model, same port, CUDA), so the agent's copy is skipped there instead
       # of colliding on :8081 and pulling a second copy of the weights.
       (lib.mkIf (config.networking.hostName != "serenity") llamaConfigRaw)
-      graphitiMemoryConfig
       playwrightConfig
-      litellmConfig
       (lib.mkIf (extraHermesProfiles != []) {
         systemd.user.services = extraGatewayUnits;
       })
@@ -730,19 +720,6 @@ GITEOF
           fi
         '';
 
-        system.activationScripts."hermes-langfuse-alert" = lib.stringAfter [ "hermes-seed" ] ''
-          mkdir -p /var/lib/hermes/.hermes/scripts
-          # A real copy, never a store symlink. The cron scheduler resolves a
-          # script's real path and refuses anything outside the scripts
-          # directory (cron/scheduler_script.py: "script path resolves outside
-          # the scripts directory"), so a symlink into /nix/store blocks the
-          # live cron job outright. rm first: install would write through an
-          # existing symlink into the read-only store path.
-          rm -f /var/lib/hermes/.hermes/scripts/langfuse-error-alert.py
-          ${pkgs.coreutils}/bin/install -m 0755 ${./scripts/langfuse-error-alert.py} \
-            /var/lib/hermes/.hermes/scripts/langfuse-error-alert.py
-          chown hermes:hermes /var/lib/hermes/.hermes/scripts/langfuse-error-alert.py
-        '';
 
         # Salem's workspace (her terminal.cwd target). The one-shot home
         # migration that used to live here ran exactly once on 2026-11-13 and

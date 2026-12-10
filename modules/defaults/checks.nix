@@ -14,8 +14,8 @@
         # pattern. serenity-smoke-vm is the counterexample and the reason the
         # smoke is not a CI check at all — a hosted runner cannot cold-build
         # that closure inside a job timeout (the build job was killed at its
-        # 90-minute limit with nix still running). forgejo-boot, litellm-boot
-        # and graphiti-roundtrip boot VMs too, so they stay out as well. A
+        # 90-minute limit with nix still running). forgejo-boot boots a VM too,
+        # so it stays out as well. A
         # blanket `nix build .#checks` would silently reintroduce a job that
         # cannot finish, which is worse than having no job.
         ci =
@@ -32,12 +32,7 @@
             # longer matches) merged and deployed silently.
             #
             # These catch lockfile/build breakage. They do NOT catch runtime
-            # incompatibilities — a Dependabot redis 7->8 bump built fine and
-            # then failed at runtime because falkordb 1.6.2 passes a kwarg
-            # redis-py 8 removed. That class needs a VM test, and the ones that
-            # would find it (graphiti-roundtrip, mcp-roundtrip) are excluded
-            # above because a hosted runner cannot boot them in time.
-            { name = "graphiti-mcp"; path = inputs.graphiti-mcp-workspace.packages.${pkgs.system}.graphiti-mcp; }
+            # incompatibilities.
             # The OCR app tree comes from the ocrflow flake now. Still built by
             # CI: it is a copy of appinfo/ lib/ templates/ js/ img/ (the JS
             # bundle is committed), so it is seconds, and a renamed or missing
@@ -185,7 +180,7 @@
         # Catches mcp 1.x->2.0 rename and venv import regressions — all in
         # seconds, no VM. (otel/langfuse moved out of the venv: langfuse is
         # upstream's bundled opt-in plugin with lazy-install; otel belongs to
-        # litellm's own closure now.)
+        # the agent's own closure.)
         hermes-imports =
           let
             hermes-pkg = (inputs.hermes-agent.packages.${pkgs.system}.minimal).override {
@@ -197,27 +192,6 @@
             touch "$out"
           '';
 
-        # litellm proxy import guard — the check we dropped from the package
-        # override (upstream pythonImportsCheck only imports "litellm", not the
-        # proxy, which is what services.litellm actually runs; regressions like
-        # the 1.98 `import websockets` break surface here, at build time, not
-        # at switch time). Uses the exact closure the service gets.
-        litellm-proxy-imports =
-          let
-            litellm = inputs.self.nixosConfigurations.erebus.config.services.litellm.package;
-          in
-          pkgs.runCommand "litellm-proxy-imports" { } ''
-            export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
-            ${pkgs.python3.withPackages (_: [ litellm ])}/bin/python3 \
-              -c "import litellm.proxy.proxy_server"
-            touch "$out"
-          '';
-
-        # hr-bot intake logic unit tests — no network, pure functions
-        # (kb/load/save/finish-card). Catches regressions like the missing
-        # `import html` that silently dropped candidate submissions (NameError
-        # in finish() before the jsonl append) and the undefined `ask()`
-        # helper in the free-text path. Runs the actual shipped hr_bot.py.
         hr-bot-units =
           let
             # engine.py + test are pure stdlib (no aiogram import needed);
@@ -235,7 +209,7 @@
             touch "$out"
           '';
 
-        # Hermetic hermes-tests (gateway proxy-removal guard + graphiti wiring).
+        # Hermetic hermes-tests (gateway proxy-removal guard).
         # Reads the repo's .nix source via conftest, so copy the tree in.
         hermes-tests =
           let
@@ -248,130 +222,6 @@
             touch "$out"
           '';
 
-        # VM roundtrip: boots a fresh FalkorDB + runs the graphiti-core driver
-        # write->read path against the tenant graph (regresses the count:0 bug
-        # where reads hit the empty default_db). No model/embedder (driver-level).
-        graphiti-roundtrip =
-          let
-            rt-py = inputs.graphiti-mcp-workspace.envs.${pkgs.system}.runtime;
-            rt-script = ../../pkgs/hermes-tests/graphiti/roundtrip_driver.py;
-            falkordb-image = pkgs.dockerTools.pullImage {
-              imageName = "falkordb/falkordb-server";
-              imageDigest = "sha256:e8bb6653262d9b58c99988de5ba6e4c8dc0f00a8c6056d3b111e35ee2253355d";
-              sha256 = "sha256-/lRZHeUwjIUn3w4CoREyNgyXHwYCmKt+B6v7iCPehjA=";
-              finalImageName = "falkordb/falkordb-server";
-              finalImageTag = "edge-alpine";
-            };
-          in
-          pkgs.testers.nixosTest {
-            name = "graphiti-roundtrip";
-            nodes.machine = { ... }: {
-              virtualisation.oci-containers = {
-                backend = "podman";
-                containers.falkordb = {
-                  image = "falkordb/falkordb-server:edge-alpine";
-                  imageFile = falkordb-image;
-                  autoStart = true;
-                  ports = [ "127.0.0.1:6379:6379" ];
-                };
-              };
-            };
-            testScript = ''
-              start_all()
-              machine.wait_for_unit("podman-falkordb.service")
-              machine.wait_for_open_port(6379)
-              machine.succeed("${rt-py}/bin/python3 ${rt-script} 127.0.0.1 6379 likivik")
-            '';
-          };
-
-        # Full-stack MCP roundtrip: boot the real graphiti-mcp-server against a
-        # fresh FalkorDB, seed an episode (direct write, no model), then read it
-        # back over streamable-HTTP (init + list_tools + get_episodes). Regresses
-        # the mcp 1.x->2.0 transport break + config/FalkorDB/tenant wiring in one.
-        mcp-roundtrip =
-          let
-            rt-py = inputs.graphiti-mcp-workspace.envs.${pkgs.system}.runtime;
-            gmc = inputs.graphiti-mcp-workspace.packages.${pkgs.system}.graphiti-mcp;
-            driver = ../../pkgs/hermes-tests/graphiti/mcp_roundtrip_driver.py;
-            gmcp-config = pkgs.writeText "graphiti-mcp-config.yaml" ''
-              llm:
-                provider: "openai"
-                model: "graphiti-primary"
-                structured_output_mode: "tool_calling"
-                providers:
-                  openai:
-                    api_url: "http://127.0.0.1:4000/v1"
-                    api_key: "sk-dummy"
-
-              embedder:
-                provider: "openai"
-                model: "bge-m3"
-                dimensions: 1024
-                providers:
-                  openai:
-                    api_url: "http://127.0.0.1:4000/v1"
-                    api_key: "sk-dummy"
-
-              graphiti:
-                group_id: "likivik"
-
-              database:
-                providers:
-                  falkordb:
-                    database: "likivik"
-            '';
-            falkordb-image = pkgs.dockerTools.pullImage {
-              imageName = "falkordb/falkordb-server";
-              imageDigest = "sha256:e8bb6653262d9b58c99988de5ba6e4c8dc0f00a8c6056d3b111e35ee2253355d";
-              sha256 = "sha256-/lRZHeUwjIUn3w4CoREyNgyXHwYCmKt+B6v7iCPehjA=";
-              finalImageName = "falkordb/falkordb-server";
-              finalImageTag = "edge-alpine";
-            };
-          in
-          pkgs.testers.nixosTest {
-            name = "mcp-roundtrip";
-            nodes.machine = { ... }: {
-              virtualisation.oci-containers = {
-                backend = "podman";
-                containers.falkordb = {
-                  image = "falkordb/falkordb-server:edge-alpine";
-                  imageFile = falkordb-image;
-                  autoStart = true;
-                  ports = [ "127.0.0.1:6379:6379" ];
-                };
-              };
-              systemd.services.graphiti-mcp = {
-                wantedBy = [ "multi-user.target" ];
-                after = [ "podman-falkordb.service" ];
-                environment = {
-                  OPENAI_API_KEY = "sk-dummy";
-                  OPENAI_BASE_URL = "http://127.0.0.1:4000/v1";
-                  NO_PROXY = "127.0.0.1,localhost";
-                };
-                serviceConfig = {
-                  ExecStart = "${gmc}/bin/graphiti-mcp-server --config ${gmcp-config} --transport http --host 127.0.0.1 --port 8000";
-                  Restart = "on-failure";
-                  RestartSec = "2";
-                };
-              };
-            };
-            testScript = ''
-              start_all()
-              machine.wait_for_unit("podman-falkordb.service")
-              machine.wait_for_open_port(6379)
-              machine.wait_for_unit("graphiti-mcp.service")
-              machine.wait_for_open_port(8000)
-              machine.succeed(
-                "${rt-py}/bin/python3 ${driver} 127.0.0.1 6379 likivik http://127.0.0.1:8000/mcp"
-              )
-            '';
-          };
-
-        # MCP handshake roundtrip for himalaya-mcp (Rust himalaya + TS wrapper):
-        # spawn the real `node dist/index.js` over MCP stdio, run initialize +
-        # list_tools, assert the confirm-gated surface (send/compose/draft + read
-        # + attachments). list_tools is static (no IMAP dial), so this is
-        # hermetic. Regresses: TS bundle builds, stdio MCP handshake, registry.
         email-mcp-roundtrip =
           let
             himalaya-mcp = import ../../pkgs/himalaya-mcp.nix {
@@ -401,101 +251,7 @@
               )
             '';
           };
-
-        # MiniMax tool-calling schema fidelity — hermetic unit on the real
-        # _coerce_for_schema ({item:"0"} collapse + str->number repair) under
-        # the graphiti runtime venv (needs graphiti_core/openai/pydantic).
-        minimax-coerce =
-          let
-            rt-py = inputs.graphiti-mcp-workspace.envs.${pkgs.system}.runtime;
-          in
-          pkgs.runCommand "minimax-coerce" { } ''
-            ${rt-py}/bin/python3 ${../../pkgs/hermes-tests/graphiti/minimax_coerce.py} \
-              ${../../pkgs/graphiti/mcp-workspace/src/services/minimax_client.py}
-            touch "$out"
-          '';
-
-        # Every litellm model must resolve cost (exact price-map key OR explicit
-        # per-token cost) — otherwise gen_ai.usage.cost never fires and Langfuse
-        # records totalCost=0. Regresses the openai/MiniMax-M3 -> None-cost bug.
-        litellm-cost-map = pkgs.runCommand "litellm-cost-map" { } ''
-          ${pkgs.python3}/bin/python3 ${../../pkgs/hermes-tests/graphiti/litellm_cost_map.py} \
-            ${../../modules/aspects/server/hermes/_litellm.nix} ${pkgs.litellm}
-          touch "$out"
-        '';
-
-        # litellm's langfuse_otel path must emit OpenInference span attributes
-        # llm.cost.total + llm.model_name (fed by response_cost + model) — else
-        # Langfuse v4 drops cost (totalCost=0) and model (modelId=null).
-        langfuse-otel-attrs = pkgs.runCommand "langfuse-otel-attrs" { } ''
-          ${pkgs.python3}/bin/python3 ${../../pkgs/hermes-tests/graphiti/langfuse_otel_attrs.py} \
-            ${pkgs.litellm}
-          touch "$out"
-        '';
-
-        # litellm must IMPORT its proxy module chain — the 1.89->1.97 bump
-        # shipped without the new `expression` dep, so litellm.service crashed
-        # at import (`No module named 'expression'`) and took graphiti episode
-        # extraction down with it. This imports the exact crash chain against
-        # the patched package (hermetic — no server boot, no secrets).
-        litellm-imports =
-          let
-            litellm-fixed = pkgs.callPackage ../../pkgs/litellm.nix { };
-            py = pkgs.python3.withPackages (p: [ litellm-fixed ]);
-          in
-          pkgs.runCommand "litellm-imports" {
-            # proxy_server constructs an httpx client at module level; httpx
-            # resolves SSL_CERT_FILE (trust_env path) which is unset/empty in
-            # the hermetic sandbox -> FileNotFoundError. Point it at cacert.
-            SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
-            NIX_SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
-          } ''
-            ${py}/bin/python -c "import litellm.proxy._experimental.mcp_server.outbound_credentials, litellm.proxy.proxy_server" \
-              && touch "$out"
-          '';
-
-        # BOOT test — the import check above can't catch RUNTIME deps that
-        # litellm loads lazily/dynamically (uvloop via uvicorn's loop factory —
-        # litellm hard-codes loop="uvloop" on Linux; prisma via the DB error
-        # handler). That exact gap is what let litellm.service crash-loop after
-        # the 1.97.0 bump passed all import checks. This actually STARTS the
-        # proxy and asserts /health 200 + /v1/models serve (hermetic, no real
-        # keys — empty model_list).
-        litellm-boot =
-          let
-            litellm-fixed = pkgs.callPackage ../../pkgs/litellm.nix { };
-            cfg = pkgs.writeText "litellm-boot-config.yaml" ''
-              model_list: []
-              litellm_settings:
-                master_key: sk-test-boot
-              general_settings:
-                store_model_in_db: false
-            '';
-          in
-          pkgs.runCommand "litellm-boot" {
-            nativeBuildInputs = [ pkgs.curl ];
-            SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
-            NIX_SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
-            LITELLM_MASTER_KEY = "sk-test-boot";
-          } ''
-            ${litellm-fixed}/bin/litellm --config ${cfg} --host 127.0.0.1 --port 4002 > boot.log 2>&1 &
-            LPID=$!
-            ready=0
-            for i in $(seq 1 30); do
-              if curl -sf -o /dev/null -H "Authorization: Bearer sk-test-boot" http://127.0.0.1:4002/health; then ready=1; break; fi
-              if ! kill -0 "$LPID" 2>/dev/null; then echo "litellm CRASHED before ready"; cat boot.log; exit 1; fi
-              sleep 1
-            done
-            [ "$ready" = 1 ] || { echo "litellm never became healthy"; cat boot.log; exit 1; }
-            curl -sf -H "Authorization: Bearer sk-test-boot" http://127.0.0.1:4002/v1/models | grep -q '"object"' || {
-              echo "/v1/models bad"; cat boot.log; exit 1;
-            }
-            kill "$LPID" 2>/dev/null
-            echo "litellm-boot OK: /health 200 + /v1/models serve"
-            touch "$out"
-          '';
       };
-
 
       # Full-host serenity boot smoke test: boots the ENTIRE serenity config in
       # QEMU and asserts (a) no FAILED system unit outside an explicit allowlist,

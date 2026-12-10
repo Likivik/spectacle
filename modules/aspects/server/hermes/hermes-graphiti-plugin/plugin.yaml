@@ -1,3 +1,0 @@
-name: graphiti
-description: Temporal knowledge graph memory via Graphiti + FalkorDB + local llama.cpp BGE-M3
-version: 0.1.0

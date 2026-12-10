@@ -169,7 +169,7 @@ else
 fi
 
 echo "--- critical hermes units (state matters for a reboot) ---"
-for u in hermes-gateway graphiti-mcp; do
+for u in hermes-gateway; do
   S=$(timeout 15 sudo -u hermes XDG_RUNTIME_DIR="/run/user/$UID_H" systemctl --user is-active "$u" 2>/dev/null || true)
   echo "  $u -> ${S:-unknown}"
   if [ "$S" != active ]; then

@@ -21,8 +21,7 @@
 
       # ── Hermes Agent (moved here from erebus, 2026-10-05) ───────────────
       # Brings the gateway user units, dashboard, and the agent's local
-      # dependency stack: graphiti MCP + FalkorDB (:6379), LiteLLM (:4000),
-      # llama (:8081), browser CDP (:9222).
+      # dependency stack: llama (:8081), browser CDP (:9222).
       # Also included: email (himalaya MCP — it runs *on the agent host*, not
       # as a separate service). Deliberately NOT included: searxng (unused —
       # web.search_backend is exa), sillytavern, fishaudio-proxy.
@@ -177,7 +176,7 @@
 
         # (The agent's own bge-m3 embedder is skipped on this host inside the
         # hermes-agent aspect: nc-rag already runs the identical model on :8081,
-        # CUDA-accelerated, so graphiti shares that one instead of a duplicate.)
+        # CUDA-accelerated, so the agent shares that one instead of a duplicate.)
 
         # Tooling the agent's skills and MCP servers expect (mirrors erebus):
         # nodejs+npx for the npx-based MCP servers, jj/gh for repo work, and
@@ -236,9 +235,6 @@
           # Langfuse — agent traces (same project: it is the same agent, moved)
           "langfuse/hermes-erebus/public-key" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };
           "langfuse/hermes-erebus/secret-key" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };
-          # Langfuse — LiteLLM proxy traces
-          "langfuse/graphiti-litellm/public-key" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };
-          "langfuse/graphiti-litellm/secret-key" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };
           # Provider keys LiteLLM reads at runtime
           "hermes-mitmproxy/github/pat-hermes-full" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };
           "hermes-mitmproxy/llm-providers/openrouter/api-key" = { sopsFile = ../../../secrets/serenity/hermes-secrets.yaml; owner = "hermes"; group = "hermes"; mode = "0600"; };

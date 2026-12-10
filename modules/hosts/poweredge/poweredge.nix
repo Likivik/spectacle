@@ -381,7 +381,7 @@
       # Podman 0.0.0.0:X:X publishes work; 127.0.0.1:X:X silently drops
       # packets after DNAT on this NixOS+podman. Firewall restricts the
       # published ports to loopback only (not exposed to LAN).
-      # Compare erebus kokoro-tts (works, 0.0.0.0) vs falkordb (broken, 127.0.0.1).
+      # Compare erebus kokoro-tts (works, 0.0.0.0) vs a loopback-only listener.
       # Ports are granted onto wires, never opened globally. The module-level
       # `--dport 22` accept carries no `-i`, which is why LAN SSH was reachable
       # while this file claimed the opposite. See docs/firewall-interface-options-2026.md.

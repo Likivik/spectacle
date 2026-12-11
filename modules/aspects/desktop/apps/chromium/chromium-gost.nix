@@ -32,8 +32,8 @@ in {
 
       environment.etc."chromium/extensions/pbcgcpeifkdjijdjambaakmhhpkfgoec.json".source =
         pkgs.writeText "pbcgcpeifkdjijdjambaakmhhpkfgoec.json" (builtins.toJSON {
-          external_crx = "${chromiumGost}/opt/chromium-gost/default_apps/pbcgcpeifkdjijdjambaakmhhpkfgoec-26.3213.2.crx";
-          external_version = "26.3213.2";
+          external_crx = "${chromiumGost}/opt/chromium-gost/default_apps/pbcgcpeifkdjijdjambaakmhhpkfgoec-26.6100.8.crx";
+          external_version = "26.6100.8";
           external_update_url = "https://clients2.google.com/service/update2/crx";
         });
     };

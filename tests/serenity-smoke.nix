@@ -129,6 +129,12 @@ YAML
     (builtins.readFile ./serenity-smoke-probe.sh);
 in
 {
+  # The default 1 GiB guest disk fills up: the config now ships chromium-gost
+  # (~900 MiB of closure staged into /nix/.ro-store plus the profile links the
+  # maid activation writes), and a full disk turns into a fake "No space left on
+  # device" symlink failure in maid-activation that looks like a config bug.
+  virtualisation.diskSize = 8192;
+
   # --- guest networking ---
   systemd.network.enable = lib.mkForce false;
   networking.useNetworkd = lib.mkForce false;

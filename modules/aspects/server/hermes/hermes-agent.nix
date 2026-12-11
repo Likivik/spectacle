@@ -293,6 +293,8 @@
           unitConfig.ConditionUser = p.user or "hermes";
           serviceConfig = {
             Restart = "always";
+            # Same cold-reconcile race as the default gateway's unit.
+            TimeoutStartSec = "420";
             RestartSec = 5;
             Environment = [
               "HERMES_HOME=${p.home}"
@@ -515,6 +517,8 @@
 
           serviceConfig = {
             Restart = "always";
+            # Same cold-reconcile race as the default gateway's unit.
+            TimeoutStartSec = "420";
             RestartSec = 5;
             Environment = [
               "HERMES_HOME=/var/lib/hermes/.hermes"

@@ -14,6 +14,7 @@
 
       den.aspects.cprocsp
       den.aspects.firefox
+      den.aspects.chromium-gost
 
       den.aspects.server.nc-rag
       den.aspects.server.forgejo

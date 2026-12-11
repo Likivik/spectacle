@@ -2450,11 +2450,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796882233,
-        "narHash": "sha256-tTYiL+7JbeN3MqBrcZIH/1uo4mwvSEJhgwNerWi5gLM=",
+        "lastModified": 1796937045,
+        "narHash": "sha256-yYla//R6FDzjIF2ANpKiZPJWiBx6IN2yqI8m8mWwUuY=",
         "owner": "Likivik",
         "repo": "ocrflow",
-        "rev": "d4b10df1266db3977026b0e572aefbd08971bd13",
+        "rev": "890e070f54a4c7b4f195c5b13a8bcc3d6576da9c",
         "type": "github"
       },
       "original": {

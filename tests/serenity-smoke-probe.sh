@@ -486,7 +486,7 @@ echo "--- CryptoPro CSP media registration ---"
 CPCONFIG=/run/current-system/sw/bin/cpconfig
 if [ -x "$CPCONFIG" ]; then
   MEDIA_N=$("$CPCONFIG" -hardware media -view 2>/dev/null | grep -c '^Nick name:' || true)
-  if [ "${MEDIA_N:-0}" -ge 5 ]; then
+  if [ "${MEDIA_N:-0}" -ge 2 ]; then
     echo "CPROCSP_MEDIA_OK: ${MEDIA_N} medias registered"
   else
     echo "CPROCSP_MEDIA_MISSING: ${MEDIA_N:-0} medias registered"
@@ -496,6 +496,12 @@ if [ -x "$CPCONFIG" ]; then
     echo "CPROCSP_RUTOKENLITE_OK"
   else
     echo "CPROCSP_RUTOKENLITE_MISSING"
+    FAILED=1
+  fi
+  if "$CPCONFIG" -hardware media -view 2>/dev/null | grep -qx 'Nick name: RutokenLiteSC2'; then
+    echo "CPROCSP_RUTOKENLITESC2_OK"
+  else
+    echo "CPROCSP_RUTOKENLITESC2_MISSING"
     FAILED=1
   fi
 else

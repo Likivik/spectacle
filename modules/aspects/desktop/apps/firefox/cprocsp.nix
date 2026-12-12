@@ -23,6 +23,17 @@ in
       # `cpconfig -defprov -setdef` writes: cpconfig wants `\\` between the key
       # components and a quote around any name that contains spaces.
       config64 = ../../../../../pkgs/cprocsp/config64.ini;
+
+      # librdrpcsc dlopens the unversioned libpcsclite.so; the module must hand
+      # cpconfig the store path explicitly (same trick as the package wrapper).
+      libpcsclite = "${lib.getLib pkgs.pcsclite}/lib/libpcsclite.so";
+
+      # Replays the vendor .deb postinst: registers the PC/SC key device and the
+      # Rutoken Lite carriers. Without it cpconfig/csptest report "Insert
+      # carrier" and the token's containers stay invisible.
+      registerMedia = pkgs.writeShellScript "cprocsp-register-media" ''
+        exec ${cprocspPkg}/libexec/register-media.sh ${cprocspPkg}/bin/cpconfig ${libpcsclite}
+      '';
     in {
       services.pcscd.enable = true;
 
@@ -56,11 +67,28 @@ in
         "L+ /opt/cprocsp - - - - ${cprocspPkg}/opt/cprocsp"
         # CSP writes its key store and per-user state here. The package ships
         # these dirs read-only inside the store, so they must be recreated
-        # writable on the real filesystem.
+        # writable on the real filesystem. 1777 mirrors the vendor postinst:
+        # each desktop user creates their own profile under users/<name>.
         "d /var/opt/cprocsp 0755 root root -"
-        "d /var/opt/cprocsp/keys 0755 root root -"
-        "d /var/opt/cprocsp/users 0755 root root -"
+        "d /var/opt/cprocsp/keys 1777 root root -"
+        "d /var/opt/cprocsp/users 1777 root root -"
+        "d /var/opt/cprocsp/tmp 1777 root root -"
+        # cpconfig can only register medias into a real file, never into a /etc
+        # symlink into the store. C+ re-copies the asset on every boot, so
+        # cprocsp-media always replays the registration from a known state.
+        "C+ /etc/opt/cprocsp/config64.ini 0644 root root - ${config64}"
       ];
+
+      systemd.services.cprocsp-media = {
+        description = "Register CryptoPro PC/SC media and Rutoken carriers";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "pcscd.service" "cprocsp-license.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = registerMedia;
+        };
+      };
 
       environment.etc = let
         nmhManifest = pkgs.writeText "ru.cryptopro.nmcades.json" (builtins.toJSON {
@@ -71,7 +99,9 @@ in
           allowed_origins = [ "chrome-extension://iifchhfnnmpdbibifmljnfjhpififfog/" ];
         });
       in {
-        "opt/cprocsp/config64.ini".source = config64;
+        # config64.ini is NOT declared here: cpconfig must be able to write to
+        # it, so it is copied by tmpfiles (see the C+ rule above) instead of
+        # being a symlink into the store.
         "ssl/certs/mintsifry-root.crt".source = certs.mintsifryRoot;
         "ssl/certs/mintsifry-sub.crt".source = certs.mintsifrySub;
         "chromium/native-messaging-hosts/ru.cryptopro.nmcades.json".source = nmhManifest;

@@ -78,6 +78,11 @@ ALLOW_PATTERNS=(
   # fails here for a real reason. Restored after being dropped by mistake:
   # ALLOWLIST_UNUSED means "did not fail on THIS boot", not "does not exist".
   'forgejo-backup\.(service|timer)'
+  # The licence unit takes the serial from sops, and every secret in this VM is
+  # the literal dummy "vm-smoke-dummy-secret-value". cpconfig rejects it with
+  # -2146893792 "Invalid license number", so the unit cannot pass in QEMU by
+  # construction - the declaration is still exercised, it just cannot succeed.
+  'cprocsp-license\.service'
 )
 ALLOW_UNITS="^($(IFS='|'; echo "${ALLOW_PATTERNS[*]}"))\$"
 FAILED_UNITS=$(timeout 20 systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -v '^$' || true)
@@ -476,6 +481,36 @@ fi
 # gate at all.
 if [ -n "${USER_FAILED// /}" ]; then
   echo "USER_UNITS_FAILED_TOTAL:$USER_FAILED"
+  FAILED=1
+fi
+
+echo "--- CryptoPro CSP media registration ---"
+# The vendor .deb postinst registers the PC/SC key device and the Rutoken
+# carriers; the cprocsp-media oneshot replays those calls (see
+# pkgs/cprocsp/register-media.sh). A count of 0 means it never ran.
+CPCONFIG=/run/current-system/sw/bin/cpconfig
+if [ -x "$CPCONFIG" ]; then
+  MEDIA_N=$("$CPCONFIG" -hardware media -view 2>/dev/null | grep -c '^Nick name:' || true)
+  if [ "${MEDIA_N:-0}" -ge 2 ]; then
+    echo "CPROCSP_MEDIA_OK: ${MEDIA_N} medias registered"
+  else
+    echo "CPROCSP_MEDIA_MISSING: ${MEDIA_N:-0} medias registered"
+    FAILED=1
+  fi
+  if "$CPCONFIG" -hardware media -view 2>/dev/null | grep -q 'Media name: Rutoken lite'; then
+    echo "CPROCSP_RUTOKENLITE_OK"
+  else
+    echo "CPROCSP_RUTOKENLITE_MISSING"
+    FAILED=1
+  fi
+  if "$CPCONFIG" -hardware media -view 2>/dev/null | grep -qx 'Nick name: RutokenLiteSC2'; then
+    echo "CPROCSP_RUTOKENLITESC2_OK"
+  else
+    echo "CPROCSP_RUTOKENLITESC2_MISSING"
+    FAILED=1
+  fi
+else
+  echo "CPROCSP_MISSING: $CPCONFIG not found"
   FAILED=1
 fi
 

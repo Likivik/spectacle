@@ -66,6 +66,10 @@ stdenv.mkDerivation {
     mkdir -p "$ffExtDir"
     cp ${firefoxExt} "$ffExtDir/${addonId}.xpi"
 
+    # Replays the vendor .deb postinst (PC/SC key device + Rutoken carriers);
+    # run as a systemd oneshot by the cprocsp aspect.
+    install -Dm755 ${./register-media.sh} $out/libexec/register-media.sh
+
     # NMH path wrapper expects lib/mozilla, but deb extracts to usr/lib/mozilla
     mkdir -p "$out/lib/mozilla"
     ln -s "$out/usr/lib/mozilla/native-messaging-hosts" "$out/lib/mozilla/native-messaging-hosts"

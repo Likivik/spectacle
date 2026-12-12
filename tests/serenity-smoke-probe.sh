@@ -78,6 +78,11 @@ ALLOW_PATTERNS=(
   # fails here for a real reason. Restored after being dropped by mistake:
   # ALLOWLIST_UNUSED means "did not fail on THIS boot", not "does not exist".
   'forgejo-backup\.(service|timer)'
+  # The licence unit takes the serial from sops, and every secret in this VM is
+  # the literal dummy "vm-smoke-dummy-secret-value". cpconfig rejects it with
+  # -2146893792 "Invalid license number", so the unit cannot pass in QEMU by
+  # construction - the declaration is still exercised, it just cannot succeed.
+  'cprocsp-license\.service'
 )
 ALLOW_UNITS="^($(IFS='|'; echo "${ALLOW_PATTERNS[*]}"))\$"
 FAILED_UNITS=$(timeout 20 systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -v '^$' || true)

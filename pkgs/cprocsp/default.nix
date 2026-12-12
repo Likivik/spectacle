@@ -85,6 +85,7 @@ exec ${bubblewrap}/bin/bwrap \
   --ro-bind /nix/store /nix/store \
   --ro-bind /opt/cprocsp /opt/cprocsp \
   --ro-bind /etc /etc \
+  --bind-try /var/opt/cprocsp /var/opt/cprocsp \
   --dev /dev \
   --dev-bind /dev/bus/usb /dev/bus/usb \
   --bind /dev/shm /dev/shm \

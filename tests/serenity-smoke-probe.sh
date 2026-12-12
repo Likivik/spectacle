@@ -479,6 +479,30 @@ if [ -n "${USER_FAILED// /}" ]; then
   FAILED=1
 fi
 
+echo "--- CryptoPro CSP media registration ---"
+# The vendor .deb postinst registers the PC/SC key device and the Rutoken
+# carriers; the cprocsp-media oneshot replays those calls (see
+# pkgs/cprocsp/register-media.sh). A count of 0 means it never ran.
+CPCONFIG=/run/current-system/sw/bin/cpconfig
+if [ -x "$CPCONFIG" ]; then
+  MEDIA_N=$("$CPCONFIG" -hardware media -view 2>/dev/null | grep -c '^Nick name:' || true)
+  if [ "${MEDIA_N:-0}" -ge 5 ]; then
+    echo "CPROCSP_MEDIA_OK: ${MEDIA_N} medias registered"
+  else
+    echo "CPROCSP_MEDIA_MISSING: ${MEDIA_N:-0} medias registered"
+    FAILED=1
+  fi
+  if "$CPCONFIG" -hardware media -view 2>/dev/null | grep -q 'Media name: Rutoken lite'; then
+    echo "CPROCSP_RUTOKENLITE_OK"
+  else
+    echo "CPROCSP_RUTOKENLITE_MISSING"
+    FAILED=1
+  fi
+else
+  echo "CPROCSP_MISSING: $CPCONFIG not found"
+  FAILED=1
+fi
+
 if [ "$FAILED" = 0 ]; then echo "SERENITY_SMOKE_PASS"; else echo "SERENITY_SMOKE_FAIL"; fi
 echo "=== SERENITY_SMOKE_END ==="
 

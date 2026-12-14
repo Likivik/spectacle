@@ -96,7 +96,20 @@ in
           description = "CryptoPro CAdES Browser Plug-in";
           path = "${cprocspPkg}/bin/cprocsp-nmh";
           type = "stdio";
-          allowed_origins = [ "chrome-extension://iifchhfnnmpdbibifmljnfjhpififfog/" ];
+          # All three IDs the vendor supports or that we see in the wild:
+          #   iifchhfnnmpdbibifmljnfjhpififfog - legacy (MV2) extension, still the
+          #     one the .deb manifest lists first;
+          #   pfhgbfnnjiafkhfdkmpiflachepdcjod - "Extension for CAdES Browser
+          #     Plugin", manifest v3, the one the Chrome Web Store ships now
+          #     (v1.3.17 on this host). Without it the modern extension cannot
+          #     reach the host at all;
+          #   epebfcehmdedogndhlcacafjaacknbcm - second origin in the vendor
+          #     deb's own manifest (Opera/Yandex builds).
+          allowed_origins = [
+            "chrome-extension://iifchhfnnmpdbibifmljnfjhpififfog/"
+            "chrome-extension://pfhgbfnnjiafkhfdkmpiflachepdcjod/"
+            "chrome-extension://epebfcehmdedogndhlcacafjaacknbcm/"
+          ];
         });
       in {
         # config64.ini is NOT declared here: cpconfig must be able to write to

@@ -60,3 +60,22 @@ configure_lite() {
 # postinst; other carriers (ECP, ECP SC, FKC, ...) are irrelevant here.
 configure_lite RutokenLite    3b8b015275746f6b656e6c697465c2 ffffffffffffffffffffffffffffff
 configure_lite RutokenLiteSC2 3b9e96005275746f6b656e4c697465534332 ffffffffffffffffffffffffffffffffffff
+
+# --- file-based containers ---------------------------------------------------
+# cpconfig -hardware reader -add hdimage, replayed from lsb-cprocsp-kc1-64 and
+# lsb-cprocsp-kc2-64 (both do it). Without the reader, \\.\HDIMAGE\... containers
+# — the ones CSP keeps in /var/opt/cprocsp/keys — cannot be opened at all.
+# Lives here rather than in register-libs.sh because it is a -hardware call and
+# must follow the same post-pcscd ordering as the rest of this script.
+#
+# Non-fatal on purpose: cpconfig answers -2146435049 ("The specified reader is
+# not currently available for use") because it validates the nickname against the
+# readers it can actually enumerate, and hdimage is served by CSP itself rather
+# than by a physical reader. The vendor postinst has exactly the same line with
+# the output redirected and no error check, i.e. failing here is expected and
+# tolerated on their side too. File-based (HDIMAGE) containers are not needed for
+# token signing; if they ever are, this needs `cryptsrv` running, not a different
+# cpconfig call.
+if ! "$CPCONFIG" -hardware reader -view 2>/dev/null | grep -qx 'Nick name: hdimage'; then
+  "$CPCONFIG" -hardware reader -add hdimage -name 'HDD key storage' >/dev/null 2>&1 || true
+fi

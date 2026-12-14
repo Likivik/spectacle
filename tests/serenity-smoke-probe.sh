@@ -514,6 +514,44 @@ else
   FAILED=1
 fi
 
+echo "--- CryptoPro CSP library registration ---"
+# The files ship inside the closure but nothing registers them: the vendor
+# postinsts point cpconfig's apppath at each library by bare name. Without it a
+# CAdES call cannot load libcades/libpkivalidator and the PKCS#11 module has no
+# slot. Replayed by register-libs.sh from the cprocsp-media oneshot.
+if [ -x "$CPCONFIG" ]; then
+  for k in libcades.so libpkivalidator.so librevprov.so libnpcades.so libcppkcs11.so; do
+    p=$("$CPCONFIG" -ini "\\config\\apppath\\$k" -view 2>/dev/null | tr -d '\r')
+    if [ -n "$p" ] && [ -e "/opt/cprocsp/lib/amd64/$(basename "$p")" ]; then
+      echo "CPROCSP_APPPATH_OK: $k"
+    else
+      echo "CPROCSP_APPPATH_MISSING: $k"
+      FAILED=1
+    fi
+  done
+  if "$CPCONFIG" -ini '\config\PKCS11' -enum section 2>/dev/null | grep -qx 'slot0'; then
+    echo "CPROCSP_PKCS11_SLOT_OK"
+  else
+    echo "CPROCSP_PKCS11_SLOT_MISSING"
+    FAILED=1
+  fi
+  # Informational, not a failure: `cpconfig -hardware reader -add hdimage` can
+  # only be called by cpconfig against a reader it can enumerate, so it answers
+  # -2146435049 on this platform and the vendor postinst tolerates the same
+  # error. HDIMAGE containers are not on the signing path.
+  if "$CPCONFIG" -hardware reader -view 2>/dev/null | grep -qx 'Nick name: hdimage'; then
+    echo "CPROCSP_HDIMAGE_OK"
+  else
+    echo "CPROCSP_HDIMAGE_UNAVAILABLE: hdimage reader not registered (expected, see register-media.sh)"
+  fi
+  if [ -f /run/current-system/sw/share/applications/cptools.desktop ]; then
+    echo "CPROCSP_CPTOOLS_DESKTOP_OK"
+  else
+    echo "CPROCSP_CPTOOLS_DESKTOP_MISSING"
+    FAILED=1
+  fi
+fi
+
 if [ "$FAILED" = 0 ]; then echo "SERENITY_SMOKE_PASS"; else echo "SERENITY_SMOKE_FAIL"; fi
 echo "=== SERENITY_SMOKE_END ==="
 

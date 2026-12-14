@@ -69,6 +69,25 @@ stdenv.mkDerivation {
     # Replays the vendor .deb postinst (PC/SC key device + Rutoken carriers);
     # run as a systemd oneshot by the cprocsp aspect.
     install -Dm755 ${./register-media.sh} $out/libexec/register-media.sh
+    # Replays the ini-only half of the same postinsts: apppath for the CAdES and
+    # PKCS#11 libraries, policy OIDs, revocation provider, PKCS#11 slot.
+    install -Dm755 ${./register-libs.sh} $out/libexec/register-libs.sh
+
+    # The vendor deb ships usr/share/applications/cptools.desktop; keep the
+    # wrapper path so the menu entry starts the version that has
+    # LD_LIBRARY_PATH set (the raw binary in opt/ does not).
+    install -d $out/share/applications
+    cat > $out/share/applications/cptools.desktop <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=CryptoPro CSP
+Name[ru]=КриптоПро CSP
+Comment=Control panel for CryptoPro CSP
+Comment[ru]=Панель управления КриптоПро CSP
+Exec=$out/bin/cptools
+Terminal=false
+Categories=Utility;Security;
+DESKTOP
 
     # NMH path wrapper expects lib/mozilla, but deb extracts to usr/lib/mozilla
     mkdir -p "$out/lib/mozilla"

@@ -1,11 +1,6 @@
 { den, lib, ... }:
 
 let
-  certs = {
-    mintsifryRoot = ./certs/mintsifry-root.crt;
-    mintsifrySub = ./certs/mintsifry-sub.crt;
-  };
-
   addonId = "ru.cryptopro.nmcades@cryptopro.ru";
 in
 {
@@ -134,16 +129,18 @@ in
           # config64.ini is NOT declared here: cpconfig must be able to write to
           # it, so it is copied by tmpfiles (see the C+ rule above) instead of
           # being a symlink into the store.
-          "ssl/certs/mintsifry-root.crt".source = certs.mintsifryRoot;
-          "ssl/certs/mintsifry-sub.crt".source = certs.mintsifrySub;
           "chromium/native-messaging-hosts/ru.cryptopro.nmcades.json".source = nmhManifest;
           "opt/chrome/native-messaging-hosts/ru.cryptopro.nmcades.json".source = nmhManifest;
         };
 
-        programs.firefox.policies.Certificates.Install = [
-          "/etc/ssl/certs/mintsifry-root.crt"
-          "/etc/ssl/certs/mintsifry-sub.crt"
-        ];
+        # The Минцифры root/sub CA are deliberately NOT installed any more, in
+        # the system bundle or in Firefox's trust store. A root CA is trusted to
+        # mint a certificate for *any* hostname, so adding a national root widens
+        # the TLS-interception surface for every site this machine visits, in
+        # exchange for a handful of government portals. Nothing on the CSP/CAdES
+        # path needs it — signing uses the token and CSP stores, not the browser's
+        # trust anchors. If one portal ever needs the chain, install that single
+        # chain per profile instead of globally.
       };
     };
 

@@ -202,6 +202,12 @@
           })
         ];
 
+        # Extra entropy sources for CSP on this workstation: the GTK sensor
+        # (mouse/keyboard harvest, level 4) and the text one (level 5). They only
+        # matter when CSP generates a new key on a machine with a desktop, and
+        # they are the only reason we ship cprocsp-rdr-gui-gtk at all.
+        services.cprocsp.extraEntropy = true;
+
         # The CSP licence is a per-host serial, not part of the package. sops
         # delivers it; the oneshot below hands it to cpconfig, which writes the
         # activated licence to /etc/opt/cprocsp/license.ini. That path is inside

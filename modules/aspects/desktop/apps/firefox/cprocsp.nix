@@ -1,17 +1,12 @@
 { den, lib, ... }:
 
 let
-  certs = {
-    mintsifryRoot = ./certs/mintsifry-root.crt;
-    mintsifrySub = ./certs/mintsifry-sub.crt;
-  };
-
   addonId = "ru.cryptopro.nmcades@cryptopro.ru";
 in
 {
   den.aspects.cprocsp = {
 
-    nixos = { pkgs, ... }: let
+    nixos = { pkgs, config, ... }: let
       cprocspPkg = pkgs.callPackage ../../../../../pkgs/cprocsp { };
 
       # The package ships config64.ini with @ac_default_prefix@ left
@@ -23,65 +18,130 @@ in
       # `cpconfig -defprov -setdef` writes: cpconfig wants `\\` between the key
       # components and a quote around any name that contains spaces.
       config64 = ../../../../../pkgs/cprocsp/config64.ini;
+
+      # librdrpcsc dlopens the unversioned libpcsclite.so; the module must hand
+      # cpconfig the store path explicitly (same trick as the package wrapper).
+      libpcsclite = "${lib.getLib pkgs.pcsclite}/lib/libpcsclite.so";
+
+      # Replays the vendor .deb postinst: registers the PC/SC key device and the
+      # Rutoken Lite carriers. Without it cpconfig/csptest report "Insert
+      # carrier" and the token's containers stay invisible.
+      registerMedia = pkgs.writeShellScript "cprocsp-register-media" ''
+        exec ${cprocspPkg}/libexec/register-media.sh ${cprocspPkg}/bin/cpconfig ${libpcsclite}
+      '';
+
+      # The ini-only half of the same postinsts (apppath for libcades /
+      # libpkivalidator / librevprov / libnpcades / libcppkcs11, policy OIDs,
+      # revocation provider, PKCS#11 slot). Devices stay in registerMedia.
+      registerAll = pkgs.writeShellScript "cprocsp-register" ''
+        set -euo pipefail
+        ${cprocspPkg}/libexec/register-media.sh ${cprocspPkg}/bin/cpconfig ${libpcsclite}
+        ${cprocspPkg}/libexec/register-libs.sh ${cprocspPkg}/bin/cpconfig ${
+          lib.optionalString config.services.cprocsp.extraEntropy "--extra-entropy"
+        }
+      '';
     in {
-      services.pcscd.enable = true;
-
-      services.udev.extraRules = ''
-        SUBSYSTEM=="usb", ATTRS{idVendor}=="0a89", TAG+="uaccess"
+      options.services.cprocsp.extraEntropy = lib.mkEnableOption ''
+        the CryptoPro extra entropy sensors (GTK window and text mode). They only
+        add an entropy source - CSP falls back to the system RNG without them -
+        and a sensor that cannot show its UI can stall key generation, so this
+        stays off unless a machine genuinely needs more randomness
       '';
 
-      # pcscd (built with polkit) rejects every non-root PC/SC client with
-      # "IsClientAuthorized() ... NOT authorized for action: access_pcsc".
-      # Root CLI tools keep working, so the failure only shows up in the
-      # browser plugin, which runs as the desktop user.
-      security.polkit.extraConfig = ''
-        polkit.addRule(function (action, subject) {
-          if (
-            (action.id === "org.debian.pcsc-lite.access_pcsc" ||
-              action.id === "org.debian.pcsc-lite.access_card") &&
-            subject.isInGroup("users")
-          ) {
-            return polkit.Result.YES;
-          }
-        });
-      '';
+      config = {
+        services.pcscd.enable = true;
 
-      environment.sessionVariables = {
-        LD_LIBRARY_PATH = [ "/opt/cprocsp/lib/amd64" ];
+        services.udev.extraRules = ''
+          SUBSYSTEM=="usb", ATTRS{idVendor}=="0a89", TAG+="uaccess"
+        '';
+
+        # pcscd (built with polkit) rejects every non-root PC/SC client with
+        # "IsClientAuthorized() ... NOT authorized for action: access_pcsc".
+        # Root CLI tools keep working, so the failure only shows up in the
+        # browser plugin, which runs as the desktop user.
+        security.polkit.extraConfig = ''
+          polkit.addRule(function (action, subject) {
+            if (
+              (action.id === "org.debian.pcsc-lite.access_pcsc" ||
+                action.id === "org.debian.pcsc-lite.access_card") &&
+              subject.isInGroup("users")
+            ) {
+              return polkit.Result.YES;
+            }
+          });
+        '';
+
+        environment.sessionVariables = {
+          LD_LIBRARY_PATH = [ "/opt/cprocsp/lib/amd64" ];
+        };
+
+        environment.systemPackages = [ cprocspPkg ];
+
+        systemd.tmpfiles.rules = [
+          "L+ /opt/cprocsp - - - - ${cprocspPkg}/opt/cprocsp"
+          # CSP writes its key store and per-user state here. The package ships
+          # these dirs read-only inside the store, so they must be recreated
+          # writable on the real filesystem. 1777 mirrors the vendor postinst:
+          # each desktop user creates their own profile under users/<name>.
+          "d /var/opt/cprocsp 0755 root root -"
+          "d /var/opt/cprocsp/keys 1777 root root -"
+          "d /var/opt/cprocsp/users 1777 root root -"
+          "d /var/opt/cprocsp/tmp 1777 root root -"
+          # cpconfig can only register medias into a real file, never into a /etc
+          # symlink into the store. C+ re-copies the asset on every boot, so
+          # cprocsp-media always replays the registration from a known state.
+          "C+ /etc/opt/cprocsp/config64.ini 0644 root root - ${config64}"
+        ];
+
+        systemd.services.cprocsp-media = {
+          description = "Register CryptoPro media, carriers and libraries";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "pcscd.service" "cprocsp-license.service" ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = registerAll;
+          };
+        };
+
+        environment.etc = let
+          nmhManifest = pkgs.writeText "ru.cryptopro.nmcades.json" (builtins.toJSON {
+            name = "ru.cryptopro.nmcades";
+            description = "CryptoPro CAdES Browser Plug-in";
+            path = "${cprocspPkg}/bin/cprocsp-nmh";
+            type = "stdio";
+            # All three IDs the vendor supports or that we see in the wild:
+            #   iifchhfnnmpdbibifmljnfjhpififfog - legacy (MV2) extension, still the
+            #     one the .deb manifest lists first;
+            #   pfhgbfnnjiafkhfdkmpiflachepdcjod - "Extension for CAdES Browser
+            #     Plugin", manifest v3, the one the Chrome Web Store ships now
+            #     (v1.3.17 on this host). Without it the modern extension cannot
+            #     reach the host at all;
+            #   epebfcehmdedogndhlcacafjaacknbcm - second origin in the vendor
+            #     deb's own manifest (Opera/Yandex builds).
+            allowed_origins = [
+              "chrome-extension://iifchhfnnmpdbibifmljnfjhpififfog/"
+              "chrome-extension://pfhgbfnnjiafkhfdkmpiflachepdcjod/"
+              "chrome-extension://epebfcehmdedogndhlcacafjaacknbcm/"
+            ];
+          });
+        in {
+          # config64.ini is NOT declared here: cpconfig must be able to write to
+          # it, so it is copied by tmpfiles (see the C+ rule above) instead of
+          # being a symlink into the store.
+          "chromium/native-messaging-hosts/ru.cryptopro.nmcades.json".source = nmhManifest;
+          "opt/chrome/native-messaging-hosts/ru.cryptopro.nmcades.json".source = nmhManifest;
+        };
+
+        # The Минцифры root/sub CA are deliberately NOT installed any more, in
+        # the system bundle or in Firefox's trust store. A root CA is trusted to
+        # mint a certificate for *any* hostname, so adding a national root widens
+        # the TLS-interception surface for every site this machine visits, in
+        # exchange for a handful of government portals. Nothing on the CSP/CAdES
+        # path needs it — signing uses the token and CSP stores, not the browser's
+        # trust anchors. If one portal ever needs the chain, install that single
+        # chain per profile instead of globally.
       };
-
-      environment.systemPackages = [ cprocspPkg ];
-
-      systemd.tmpfiles.rules = [
-        "L+ /opt/cprocsp - - - - ${cprocspPkg}/opt/cprocsp"
-        # CSP writes its key store and per-user state here. The package ships
-        # these dirs read-only inside the store, so they must be recreated
-        # writable on the real filesystem.
-        "d /var/opt/cprocsp 0755 root root -"
-        "d /var/opt/cprocsp/keys 0755 root root -"
-        "d /var/opt/cprocsp/users 0755 root root -"
-      ];
-
-      environment.etc = let
-        nmhManifest = pkgs.writeText "ru.cryptopro.nmcades.json" (builtins.toJSON {
-          name = "ru.cryptopro.nmcades";
-          description = "CryptoPro CAdES Browser Plug-in";
-          path = "${cprocspPkg}/bin/cprocsp-nmh";
-          type = "stdio";
-          allowed_origins = [ "chrome-extension://iifchhfnnmpdbibifmljnfjhpififfog/" ];
-        });
-      in {
-        "opt/cprocsp/config64.ini".source = config64;
-        "ssl/certs/mintsifry-root.crt".source = certs.mintsifryRoot;
-        "ssl/certs/mintsifry-sub.crt".source = certs.mintsifrySub;
-        "chromium/native-messaging-hosts/ru.cryptopro.nmcades.json".source = nmhManifest;
-        "opt/chrome/native-messaging-hosts/ru.cryptopro.nmcades.json".source = nmhManifest;
-      };
-
-      programs.firefox.policies.Certificates.Install = [
-        "/etc/ssl/certs/mintsifry-root.crt"
-        "/etc/ssl/certs/mintsifry-sub.crt"
-      ];
     };
 
     maid = { pkgs, ... }: let

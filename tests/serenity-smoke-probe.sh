@@ -78,6 +78,11 @@ ALLOW_PATTERNS=(
   # fails here for a real reason. Restored after being dropped by mistake:
   # ALLOWLIST_UNUSED means "did not fail on THIS boot", not "does not exist".
   'forgejo-backup\.(service|timer)'
+  # The licence unit takes the serial from sops, and every secret in this VM is
+  # the literal dummy "vm-smoke-dummy-secret-value". cpconfig rejects it with
+  # -2146893792 "Invalid license number", so the unit cannot pass in QEMU by
+  # construction - the declaration is still exercised, it just cannot succeed.
+  'cprocsp-license\.service'
 )
 ALLOW_UNITS="^($(IFS='|'; echo "${ALLOW_PATTERNS[*]}"))\$"
 FAILED_UNITS=$(timeout 20 systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -v '^$' || true)
@@ -477,6 +482,74 @@ fi
 if [ -n "${USER_FAILED// /}" ]; then
   echo "USER_UNITS_FAILED_TOTAL:$USER_FAILED"
   FAILED=1
+fi
+
+echo "--- CryptoPro CSP media registration ---"
+# The vendor .deb postinst registers the PC/SC key device and the Rutoken
+# carriers; the cprocsp-media oneshot replays those calls (see
+# pkgs/cprocsp/register-media.sh). A count of 0 means it never ran.
+CPCONFIG=/run/current-system/sw/bin/cpconfig
+if [ -x "$CPCONFIG" ]; then
+  MEDIA_N=$("$CPCONFIG" -hardware media -view 2>/dev/null | grep -c '^Nick name:' || true)
+  if [ "${MEDIA_N:-0}" -ge 2 ]; then
+    echo "CPROCSP_MEDIA_OK: ${MEDIA_N} medias registered"
+  else
+    echo "CPROCSP_MEDIA_MISSING: ${MEDIA_N:-0} medias registered"
+    FAILED=1
+  fi
+  if "$CPCONFIG" -hardware media -view 2>/dev/null | grep -q 'Media name: Rutoken lite'; then
+    echo "CPROCSP_RUTOKENLITE_OK"
+  else
+    echo "CPROCSP_RUTOKENLITE_MISSING"
+    FAILED=1
+  fi
+  if "$CPCONFIG" -hardware media -view 2>/dev/null | grep -qx 'Nick name: RutokenLiteSC2'; then
+    echo "CPROCSP_RUTOKENLITESC2_OK"
+  else
+    echo "CPROCSP_RUTOKENLITESC2_MISSING"
+    FAILED=1
+  fi
+else
+  echo "CPROCSP_MISSING: $CPCONFIG not found"
+  FAILED=1
+fi
+
+echo "--- CryptoPro CSP library registration ---"
+# The files ship inside the closure but nothing registers them: the vendor
+# postinsts point cpconfig's apppath at each library by bare name. Without it a
+# CAdES call cannot load libcades/libpkivalidator and the PKCS#11 module has no
+# slot. Replayed by register-libs.sh from the cprocsp-media oneshot.
+if [ -x "$CPCONFIG" ]; then
+  for k in libcades.so libpkivalidator.so librevprov.so libnpcades.so libcppkcs11.so; do
+    p=$("$CPCONFIG" -ini "\\config\\apppath\\$k" -view 2>/dev/null | tr -d '\r')
+    if [ -n "$p" ] && [ -e "/opt/cprocsp/lib/amd64/$(basename "$p")" ]; then
+      echo "CPROCSP_APPPATH_OK: $k"
+    else
+      echo "CPROCSP_APPPATH_MISSING: $k"
+      FAILED=1
+    fi
+  done
+  if "$CPCONFIG" -ini '\config\PKCS11' -enum section 2>/dev/null | grep -qx 'slot0'; then
+    echo "CPROCSP_PKCS11_SLOT_OK"
+  else
+    echo "CPROCSP_PKCS11_SLOT_MISSING"
+    FAILED=1
+  fi
+  # Informational, not a failure: `cpconfig -hardware reader -add hdimage` can
+  # only be called by cpconfig against a reader it can enumerate, so it answers
+  # -2146435049 on this platform and the vendor postinst tolerates the same
+  # error. HDIMAGE containers are not on the signing path.
+  if "$CPCONFIG" -hardware reader -view 2>/dev/null | grep -qx 'Nick name: hdimage'; then
+    echo "CPROCSP_HDIMAGE_OK"
+  else
+    echo "CPROCSP_HDIMAGE_UNAVAILABLE: hdimage reader not registered (expected, see register-media.sh)"
+  fi
+  if [ -f /run/current-system/sw/share/applications/cptools.desktop ]; then
+    echo "CPROCSP_CPTOOLS_DESKTOP_OK"
+  else
+    echo "CPROCSP_CPTOOLS_DESKTOP_MISSING"
+    FAILED=1
+  fi
 fi
 
 if [ "$FAILED" = 0 ]; then echo "SERENITY_SMOKE_PASS"; else echo "SERENITY_SMOKE_FAIL"; fi

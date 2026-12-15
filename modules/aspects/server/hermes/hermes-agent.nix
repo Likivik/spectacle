@@ -468,7 +468,9 @@
             "network-online.target"
             "sops-install-secrets.service"
           ];
-          wantedBy = [ "default.target" ];
+          # Keep the unit installed but do not start it at login (2026-12-16):
+          # no .wants link; `systemctl --user start hermes-dashboard` still works.
+          wantedBy = [ ];
 
           unitConfig.ConditionUser = "hermes";
 

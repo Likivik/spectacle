@@ -62,6 +62,10 @@
         systemd.services.hermes-webui.after = [ "sops-install-secrets.service" ];
         systemd.services.hermes-webui.wants = [ "sops-install-secrets.service" ];
 
+        # Keep the unit installed but do not start it at boot (2026-12-16):
+        # no .wants link; `systemctl start hermes-webui` still works.
+        systemd.services.hermes-webui.wantedBy = lib.mkForce [ ];
+
         # `hermes/webui-password` is declared by the HOST, not here: the shared
         # server/sops aspect mkForce-nulls sops.defaultSopsFile on purpose, so a
         # shared aspect cannot point at one host's secrets file. This aspect only

@@ -55,8 +55,13 @@ stdenv.mkDerivation {
       # exist in a NixOS library path. Without this the CSP's PC/SC client
       # cannot reach pcscd (SCardEstablishContext fails) even though plain
       # pcsclite clients see the reader.
+      # cptools builds its file dialogs with Gtk, which asks GSettings for its
+      # schema; with no schema dir GLib aborts the process (SIGABRT, "No
+      # GSettings schemas are installed on the system"). NixOS has no global
+      # schema path, so point the wrapper at the gtk3 schemas.
       makeWrapper "$bin" "$out/bin/$bname" \
-        --prefix LD_LIBRARY_PATH : "$out/opt/cprocsp/lib/amd64:$out/opt/cprocsp/openssl/lib:${lib.getLib pcsclite}/lib"
+        --prefix LD_LIBRARY_PATH : "$out/opt/cprocsp/lib/amd64:$out/opt/cprocsp/openssl/lib:${lib.getLib pcsclite}/lib" \
+        --set GSETTINGS_SCHEMA_DIR "${glib.getSchemaPath gtk3}"
     done
 
     # Remove Apache SSL module (needs OpenSSL 1.0, not needed for browser signing)

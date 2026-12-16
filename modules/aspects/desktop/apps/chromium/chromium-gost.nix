@@ -21,7 +21,6 @@ in {
 
       environment.etc."chromium/policies/managed/policy.json".text = ''
         {
-          "policies": {
             "BackgroundModeEnabled": true,
             "AutoFillEnabled": false,
             "PasswordManagerEnabled": false,
@@ -38,7 +37,6 @@ in {
               "kbeplgmhdbgnbpfkcmndbhjfadkhinhn;https://clients2.google.com/service/update2/crx",
               "nhbmmgegnhdhkcclaandbaipceebnckc;https://clients2.google.com/service/update2/crx"
             ]
-          }
         }
       '';
 

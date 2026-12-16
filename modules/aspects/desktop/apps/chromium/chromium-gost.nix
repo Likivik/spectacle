@@ -36,6 +36,16 @@ in {
           external_version = "26.6100.8";
           external_update_url = "https://clients2.google.com/service/update2/crx";
         });
+
+      # CryptoPro CAdES Browser Plugin. Bundled in the package and registered as
+      # a system-level external extension, so a fresh profile has it without a
+      # manual install; the legacy 1.2.13 CRX is no longer on the Web Store.
+      environment.etc."chromium/extensions/pfhgbfnnjiafkhfdkmpiflachepdcjod.json".source =
+        pkgs.writeText "pfhgbfnnjiafkhfdkmpiflachepdcjod.json" (builtins.toJSON {
+          external_crx = "${chromiumGost}/opt/chromium-gost/default_apps/pfhgbfnnjiafkhfdkmpiflachepdcjod-1.3.17.crx";
+          external_version = "1.3.17";
+          external_update_url = "https://clients2.google.com/service/update2/crx";
+        });
     };
   };
 }

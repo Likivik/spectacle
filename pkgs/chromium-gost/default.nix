@@ -14,6 +14,15 @@ let
     name = "saby-extension.crx";
     sha256 = "sha256-6CDj2sBHzdCL3TcDdoErKJ7ECDIvQqNbppVd6vvcCw4=";
   };
+  # CryptoPro CAdES Browser Plugin (MV3): creates the CAdESCOM objects in the page
+  # and talks to the CSP native messaging host. Same mechanism as Saby above —
+  # bundled as a default extension so a fresh profile gets it without a visit to
+  # the Web Store (the legacy 1.2.13 CRX is no longer published there).
+  cadesCrx = fetchurl {
+    url = "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=148.0&acceptformat=crx3&x=id%3Dpfhgbfnnjiafkhfdkmpiflachepdcjod%26installsource%3Dpolicy%26uc";
+    name = "cprocsp-cades.crx";
+    sha256 = "sha256-APyJ0Nyb+v+Cw5gRC7dgQbqN0fBDDuYiTAIBPGGUzbI=";
+  };
 in stdenv.mkDerivation rec {
   pname = "chromium-gost";
   version = "148.0.7778.280";
@@ -112,6 +121,7 @@ in stdenv.mkDerivation rec {
     done
     # Saby extension (force-install via CWS blocked by debugger + downloads.open perms)
     cp ${sabyCrx} "$out/opt/chromium-gost/default_apps/pbcgcpeifkdjijdjambaakmhhpkfgoec-26.6100.8.crx"
+    cp ${cadesCrx} "$out/opt/chromium-gost/default_apps/pfhgbfnnjiafkhfdkmpiflachepdcjod-1.3.17.crx"
 
     # Auto-install bundled default extensions via external_extensions.json
     cd $out/opt/chromium-gost/default_apps

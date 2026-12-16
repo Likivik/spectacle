@@ -418,6 +418,18 @@
         # bump). Single source of truth: hermesVersion above.
         environment.etc."hermes-expected-version".text = "${hermesVersion}\n";
 
+        # Hermes managed-scope overlay for the default gateway only. The
+        # gateway serves the Webapp on the retired dashboard address; salem's
+        # gateway must not read this (global /etc/hermes would enable a second
+        # listener on the same port), hence HERMES_MANAGED_DIR in its unit.
+        environment.etc."hermes/default/config.yaml".text = ''
+          webapp:
+            enabled: true
+            host: 127.0.0.1
+            port: 9119
+            public_url: https://serenity.oryx-galaxy.ts.net:8443
+        '';
+
         # Secrets reach every unit as a rendered env file, never as a
         # hand-written one. See the sopsTemplates block above for why.
         sops.templates = sopsTemplates;
@@ -524,6 +536,7 @@
             RestartSec = 5;
             Environment = [
               "HERMES_HOME=/var/lib/hermes/.hermes"
+              "HERMES_MANAGED_DIR=/etc/hermes/default"
               "NO_PROXY=127.0.0.1,localhost"
               "WHATSAPP_ENABLED=false"
               "WHATSAPP_MODE=self-chat"

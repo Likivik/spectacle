@@ -52,7 +52,7 @@ in
       # CRLs expire (8 days for the ФНС list), so the daily timer re-fetches
       # them into mCa. Offline runs skip and keep the previous copy.
       refreshCrl = pkgs.writeShellScript "cprocsp-refresh-crl" ''
-        exec ${cprocspPkg}/libexec/refresh-crl.sh ${cprocspPkg}/bin/certmgr /var/lib/cprocsp/crl ${opensslBin}
+        exec ${cprocspPkg}/libexec/refresh-crl.sh ${cprocspPkg}/bin/certmgr /var/lib/cprocsp/crl ${opensslBin} ${pkgs.curl}/bin/curl
       '';
     in {
       options.services.cprocsp.extraEntropy = lib.mkEnableOption ''

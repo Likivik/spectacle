@@ -65,9 +65,11 @@ while IFS='|' read -r name url; do
     rm -f "$tmp"; continue
   fi
 
+  # openssl prints the key id as the line after the header, either bare hex
+  # (ФНС) or prefixed with "keyid:" (ГУЦ).
   aki="$("$OPENSSL" crl -in "$tmp" -noout -text 2>/dev/null \
-          | awk '/Authority Key Identifier/{f=1; next} f && /keyid:/{sub(/.*keyid:/,""); print; exit}' \
-          | tr -d ' :' | tr 'a-z' 'A-Z')"
+          | grep -A1 'Authority Key Identifier' | tail -1 \
+          | sed 's/.*keyid://' | tr -d ' :' | tr 'a-z' 'A-Z')"
   if [ -z "$want_aki" ] || [ "$aki" != "$want_aki" ]; then
     echo "CPROCSP_CRL_SKIP: $name AKI mismatch"
     rm -f "$tmp"; continue
@@ -92,6 +94,11 @@ while IFS='|' read -r name url; do
   if out="$("$CERTMGR" -install -crl -file "$tmp" -store mCa 2>&1)"; then
     mv -f "$tmp" "$dest"
     echo "CPROCSP_CRL_OK: $name installed (nextUpdate $next)"
+  elif echo "$out" | grep -q '0x80092005'; then
+    # CRL_ALREADY_IN_STORE: the same list is already there (re-install on a
+    # host that was set up by hand). Count it as success so the cache advances.
+    mv -f "$tmp" "$dest"
+    echo "CPROCSP_CRL_OK: $name already in store (nextUpdate $next)"
   else
     echo "CPROCSP_CRL_SKIP: $name install failed"
     echo "$out" | tail -3

@@ -150,7 +150,8 @@
         { env = "GITHUB_TOKEN"; secret = "hermes-mitmproxy/github/pat-hermes-full"; }
       ];
 
-      # The default profile additionally carries dashboard password auth.
+      # The default profile additionally carries the Webapp/basic-auth
+      # credentials (the env var names remain HERMES_DASHBOARD_* upstream).
       # apiEnabled = false (2026-11-13): nothing calls the OpenAI-compatible
       # listener on 8642, and the platform enables itself from the environment
       # alone, so the template no longer renders it at all.
@@ -418,6 +419,18 @@
         # bump). Single source of truth: hermesVersion above.
         environment.etc."hermes-expected-version".text = "${hermesVersion}\n";
 
+        # Hermes managed-scope overlay for the default gateway only. The
+        # gateway serves the Webapp on the retired dashboard address; salem's
+        # gateway must not read this (global /etc/hermes would enable a second
+        # listener on the same port), hence HERMES_MANAGED_DIR in its unit.
+        environment.etc."hermes/default/config.yaml".text = ''
+          webapp:
+            enabled: true
+            host: 127.0.0.1
+            port: 9119
+            public_url: https://serenity.oryx-galaxy.ts.net:8443
+        '';
+
         # Secrets reach every unit as a rendered env file, never as a
         # hand-written one. See the sopsTemplates block above for why.
         sops.templates = sopsTemplates;
@@ -448,50 +461,8 @@
           }
         ];
 
-        systemd.user.services.hermes-dashboard = {
-          description = "Hermes Agent Dashboard";
-          # Order against sops-install-secrets.service so the rendered
-          # EnvironmentFile is present when this unit starts. The sops-env
-          # template is rendered inside sops-install-secrets.service, so before
-          # this ordering (commit "fix(hermes): render the env file with
-          # sops.templates, not a script") the unit started in parallel with
-          # that service, opened an empty EnvironmentFile, and systemd logged
-          # "Failed to load environment files" → first-start exit code.
-          # Restart=always then hid it. Keep the ordering in lockstep with the
-          # sops.templates list above so a future env-file addition does not
-          # silently regress the same race.
-          after = [
-            "network-online.target"
-            "sops-install-secrets.service"
-          ];
-          wants = [
-            "network-online.target"
-            "sops-install-secrets.service"
-          ];
-          # Keep the unit installed but do not start it at login (2026-12-16):
-          # no .wants link; `systemctl --user start hermes-dashboard` still works.
-          wantedBy = [ ];
-
-          unitConfig.ConditionUser = "hermes";
-
-          serviceConfig = {
-            Restart = "always";
-            RestartSec = 5;
-            Environment = [
-              "HERMES_HOME=/var/lib/hermes/.hermes"
-              "_HERMES_GATEWAY=0"
-              "NO_PROXY=127.0.0.1,localhost"
-            ];
-            ExecStart = "${hermes-pkg}/bin/hermes dashboard --host 0.0.0.0 --port 9119 --no-open";
-            EnvironmentFile = [
-              "/run/secrets/hermes/env"
-              (envFileFor "hermes/sops-env")
-            ];
-          };
-        };
-
-        # Gateway as a real NixOS-managed user unit — same pattern as
-        # hermes-dashboard above. Replaces the old imperative
+        # The retired dashboard unit is gone: the gateway's Webapp owns 9119.
+        # Gateway as a real NixOS-managed user unit. Replaces the old imperative
         # `hermes gateway install` dance, which silently broke on every boot:
         # boot-time activation runs before PAM/sudo-as-user works, so the
         # sudo -u hermes calls failed, but the preceding rm -f still deleted
@@ -524,6 +495,7 @@
             RestartSec = 5;
             Environment = [
               "HERMES_HOME=/var/lib/hermes/.hermes"
+              "HERMES_MANAGED_DIR=/etc/hermes/default"
               "NO_PROXY=127.0.0.1,localhost"
               "WHATSAPP_ENABLED=false"
               "WHATSAPP_MODE=self-chat"

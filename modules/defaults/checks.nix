@@ -176,6 +176,13 @@
         # first serenity deploy.
         forgejo-boot = import ../../tests/forgejo-boot.nix { inherit inputs pkgs; };
 
+        # CryptoPro CSP trust stores + CRL refresher: boots the cprocsp aspect
+        # in a VM and asserts the pinned CA certs seed mRoot/mCa, a good CRL
+        # installs, garbage and stale copies are skipped. Not in `ci` for the
+        # same reason as forgejo-boot: a VM with the cprocsp closure cannot
+        # cold-build inside a hosted job.
+        cprocsp-trust = import ../../tests/cprocsp-trust.nix { inherit pkgs; };
+
         # No-VM dependency-contract smoke against the *sealed* hermes venv.
         # Catches mcp 1.x->2.0 rename and venv import regressions — all in
         # seconds, no VM. (otel/langfuse moved out of the venv: langfuse is

@@ -40,6 +40,20 @@ in
           lib.optionalString config.services.cprocsp.extraEntropy "--extra-entropy"
         }
       '';
+
+      opensslBin = "${lib.getBin pkgs.openssl}/bin/openssl";
+
+      # CA certificates for the signing chain (see install-trust.sh for which
+      # store gets what and why the GOST TLS roots live in mRoot too).
+      installTrust = pkgs.writeShellScript "cprocsp-install-trust" ''
+        exec ${cprocspPkg}/libexec/install-trust.sh ${cprocspPkg}/bin/certmgr ${cprocspPkg}/share/cprocsp-trust
+      '';
+
+      # CRLs expire (8 days for the ФНС list), so the daily timer re-fetches
+      # them into mCa. Offline runs skip and keep the previous copy.
+      refreshCrl = pkgs.writeShellScript "cprocsp-refresh-crl" ''
+        exec ${cprocspPkg}/libexec/refresh-crl.sh ${cprocspPkg}/bin/certmgr /var/lib/cprocsp/crl ${opensslBin}
+      '';
     in {
       options.services.cprocsp.extraEntropy = lib.mkEnableOption ''
         the CryptoPro extra entropy sensors (GTK window and text mode). They only
@@ -47,6 +61,16 @@ in
         and a sensor that cannot show its UI can stall key generation, so this
         stays off unless a machine genuinely needs more randomness
       '';
+
+      options.services.cprocsp.crlRefresh = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Daily systemd timer that re-fetches the CryptoPro CSP CRLs into the
+          mCa store. The ФНС list expires every ~8 days and the chain check
+          returns 0x800B010E when it is stale, so this is on by default.
+        '';
+      };
 
       config = {
         services.pcscd.enable = true;
@@ -87,6 +111,9 @@ in
           "d /var/opt/cprocsp/keys 1777 root root -"
           "d /var/opt/cprocsp/users 1777 root root -"
           "d /var/opt/cprocsp/tmp 1777 root root -"
+          # CRL cache written by cprocsp-crl-refresh (one file per issuer).
+          "d /var/lib/cprocsp 0755 root root -"
+          "d /var/lib/cprocsp/crl 0755 root root -"
           # cpconfig can only register medias into a real file, never into a /etc
           # symlink into the store. C+ re-copies the asset on every boot, so
           # cprocsp-media always replays the registration from a known state.
@@ -101,6 +128,55 @@ in
             Type = "oneshot";
             RemainAfterExit = true;
             ExecStart = registerAll;
+          };
+        };
+
+        # Seed the CSP trust stores from the pinned CA files. Additive only:
+        # certmgr cannot remove, so a deleted repo asset stays trusted on an
+        # already-installed host (see install-trust.sh for the delete runbook).
+        systemd.services.cprocsp-trust = {
+          description = "Seed CryptoPro CSP trust stores with CA certificates";
+          wantedBy = [ "multi-user.target" ];
+          before = [ "cprocsp-media.service" ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = installTrust;
+            NoNewPrivileges = true;
+            PrivateTmp = true;
+            ProtectSystem = "strict";
+            ProtectHome = true;
+            ReadWritePaths = [ "/var/opt/cprocsp" ];
+          };
+        };
+
+        # CRLs expire; the daily timer keeps mCa fresh. The unit is tolerant
+        # of offline runs (skip, keep old CRL, exit 0) and bound as a service
+        # so `systemctl start cprocsp-crl-refresh` works for a manual refresh.
+        systemd.services.cprocsp-crl-refresh = {
+          description = "Refresh CryptoPro CSP CRLs in mCa";
+          after = [ "network-online.target" "cprocsp-trust.service" ];
+          wants = [ "network-online.target" ];
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = refreshCrl;
+            TimeoutStartSec = 900;
+            NoNewPrivileges = true;
+            PrivateTmp = true;
+            ProtectSystem = "strict";
+            ProtectHome = true;
+            ReadWritePaths = [ "/var/opt/cprocsp" "/var/lib/cprocsp" ];
+            RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" ];
+          };
+        };
+
+        systemd.timers.cprocsp-crl-refresh = lib.mkIf config.services.cprocsp.crlRefresh {
+          description = "Daily CryptoPro CSP CRL refresh";
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnBootSec = "2min";
+            OnUnitActiveSec = "24h";
+            Persistent = false;
           };
         };
 

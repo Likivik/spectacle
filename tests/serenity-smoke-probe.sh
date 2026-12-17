@@ -552,6 +552,50 @@ if [ -x "$CPCONFIG" ]; then
   fi
 fi
 
+echo "--- CryptoPro CSP trust stores ---"
+# The signing chain (Липский ← ФНС ← ГУЦ-2022) needs ГУЦ-2022 in mRoot and the
+# ФНС intermediate in mCa; revocation data lives in mCa. Seeded by
+# cprocsp-trust.service from pinned files (no token needed, so it is VM-safe).
+# mCa must hold >=1 cert: the ГУЦ root is only in mRoot here, the ФНС CA in mCa.
+CERTMGR=/run/current-system/sw/bin/certmgr
+if [ -x "$CERTMGR" ]; then
+  ROOTS_N=$("$CERTMGR" -list -store mRoot 2>/dev/null | grep -c '^Subject' || true)
+  CAN_N=$("$CERTMGR" -list -store mCa 2>/dev/null | grep -c '^Subject' || true)
+  if [ "${ROOTS_N:-0}" -ge 3 ] && [ "${CAN_N:-0}" -ge 1 ]; then
+    echo "CPROCSP_TRUST_OK: roots=$ROOTS_N ca=$CAN_N"
+  else
+    echo "CPROCSP_TRUST_MISSING: roots=${ROOTS_N:-0} ca=${CAN_N:-0}"
+    FAILED=1
+  fi
+  if systemctl is-enabled cprocsp-crl-refresh.timer >/dev/null 2>&1; then
+    echo "CPROCSP_CRL_TIMER_OK"
+  else
+    echo "CPROCSP_CRL_TIMER_MISSING"
+    FAILED=1
+  fi
+else
+  echo "CPROCSP_TRUST_MISSING: certmgr not found"
+  FAILED=1
+fi
+
+echo "--- crypto-gost policy and cptools wrapper ---"
+# policy.json must be a FLAT object: the {"policies":{...}} wrapper is ignored
+# by Chromium and chrome://policy showed CACertificates as "Not set".
+if python3 -c 'import json,sys; d=json.load(open("/etc/chromium/policies/managed/policy.json")); sys.exit(0 if "policies" not in d and "CACertificates" in d and len(d["CACertificates"])==2 else 1)' 2>/dev/null; then
+  echo "CGOST_POLICY_OK"
+else
+  echo "CGOST_POLICY_MISSING"
+  FAILED=1
+fi
+# cptools crashes on its file dialog without a GSettings schema dir (GLib
+# aborts: "No GSettings schemas are installed on the system").
+if grep -q GSETTINGS_SCHEMA_DIR /run/current-system/sw/bin/cptools 2>/dev/null; then
+  echo "CPTOOLS_GSETTINGS_OK"
+else
+  echo "CPTOOLS_GSETTINGS_MISSING"
+  FAILED=1
+fi
+
 if [ "$FAILED" = 0 ]; then echo "SERENITY_SMOKE_PASS"; else echo "SERENITY_SMOKE_FAIL"; fi
 echo "=== SERENITY_SMOKE_END ==="
 

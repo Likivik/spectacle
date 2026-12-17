@@ -17,6 +17,7 @@ let
   certmgr = "${cprocspPkg}/bin/certmgr";
   refresh = "${cprocspPkg}/libexec/refresh-crl.sh";
   openssl = "${pkgs.openssl.bin}/bin/openssl";
+  curl = "${pkgs.curl}/bin/curl";
   aspect = import ../modules/aspects/desktop/apps/firefox/cprocsp.nix {
     den = { };
     lib = pkgs.lib;
@@ -38,11 +39,12 @@ pkgs.testers.nixosTest {
     REFRESH = "${refresh}"
     CERTMGR = "${certmgr}"
     OPENSSL = "${openssl}"
+    CURL = "${curl}"
 
     def refresh(urls):
         cmd = (
             "CRL_PROTO='=file' CRL_URLS='" + urls + "' "
-            + REFRESH + " " + CERTMGR + " /var/lib/cprocsp/crl " + OPENSSL
+            + REFRESH + " " + CERTMGR + " /var/lib/cprocsp/crl " + OPENSSL + " " + CURL
         )
         return machine.succeed(cmd)
 

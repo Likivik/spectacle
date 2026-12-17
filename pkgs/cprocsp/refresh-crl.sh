@@ -17,6 +17,7 @@ set -euo pipefail
 CERTMGR="$1"
 CACHE_DIR="$2"
 OPENSSL="${3:-openssl}"
+CURL="${4:-curl}"
 
 # Overridable for tests: newline-separated "name|url".
 URLS="${CRL_URLS:-fns|http://pki.tax.gov.ru/cdp/23f0da4a5de30c96e91f976a3e641689a1f8553c.crl
@@ -45,7 +46,7 @@ while IFS='|' read -r name url; do
   tmp="$dest.tmp"
   rm -f "$tmp"
 
-  if ! curl -fsS --proto "${CRL_PROTO:-=http}" --max-filesize 100000000 -m 600 --retry 2 -o "$tmp" "$url"; then
+  if ! "$CURL" -fsS --proto "${CRL_PROTO:-=http}" --max-filesize 100000000 -m 600 --retry 2 -o "$tmp" "$url"; then
     echo "CPROCSP_CRL_SKIP: $name download failed ($url)"
     rm -f "$tmp"; continue
   fi

@@ -177,7 +177,9 @@ in
           description = "Daily CryptoPro CSP CRL refresh";
           wantedBy = [ "timers.target" ];
           timerConfig = {
-            OnBootSec = "2min";
+            # 10 min: a VM smoke or a slow boot must not have the 34 MB
+            # download in flight while the system waits for boot jobs.
+            OnBootSec = "10min";
             OnUnitActiveSec = "24h";
             Persistent = false;
           };

@@ -46,7 +46,7 @@ while IFS='|' read -r name url; do
   tmp="$dest.tmp"
   rm -f "$tmp"
 
-  if ! "$CURL" -fsS --proto "${CRL_PROTO:-=http}" --max-filesize 100000000 -m 600 --retry 2 -o "$tmp" "$url"; then
+  if ! "$CURL" -fsS --proto "${CRL_PROTO:-=http}" --connect-timeout 15 --max-filesize 100000000 -m 600 --retry 2 -o "$tmp" "$url"; then
     echo "CPROCSP_CRL_SKIP: $name download failed ($url)"
     rm -f "$tmp"; continue
   fi

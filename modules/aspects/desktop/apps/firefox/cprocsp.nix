@@ -52,6 +52,9 @@ in
       # CRLs expire (8 days for the ФНС list), so the daily timer re-fetches
       # them into mCa. Offline runs skip and keep the previous copy.
       refreshCrl = pkgs.writeShellScript "cprocsp-refresh-crl" ''
+        # The sandboxed unit has a minimal PATH: give the script the tools it
+        # uses (awk/sed/tr/date from coreutils etc.) explicitly.
+        export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.gawk ]}:$PATH
         exec ${cprocspPkg}/libexec/refresh-crl.sh ${cprocspPkg}/bin/certmgr /var/lib/cprocsp/crl ${opensslBin} ${pkgs.curl}/bin/curl
       '';
     in {

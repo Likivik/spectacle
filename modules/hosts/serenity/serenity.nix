@@ -21,7 +21,7 @@
       den.aspects.server.sops
 
       # ── Hermes Agent (moved here from erebus, 2026-10-05) ───────────────
-      # Brings the gateway user units, dashboard, and the agent's local
+      # Brings the gateway user units and the agent's local
       # dependency stack: llama (:8081), browser CDP (:9222).
       # Also included: email (himalaya MCP — it runs *on the agent host*, not
       # as a separate service). Deliberately NOT included: searxng (unused —

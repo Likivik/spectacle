@@ -50,7 +50,7 @@ Nothing open, no sshd. Confirmed as the target, not an oversight.
 | forgejo | 3443 | tailnet |
 | sillytavern | 8001 | tailnet |
 | hermes API | 8642 | tailnet |
-| hermes dashboard | 9119 | tailnet |
+| hermes gateway Webapp | 9119 | tailnet |
 | tts | 8880 | tailnet |
 | fishaudio proxy | 8099 | tailnet, lo, podman0 |
 

@@ -78,6 +78,16 @@ stdenv.mkDerivation {
     # PKCS#11 libraries, policy OIDs, revocation provider, PKCS#11 slot.
     install -Dm755 ${./register-libs.sh} $out/libexec/register-libs.sh
 
+    # Trust anchors for the CPA chain and the CRL refresher. The certs were
+    # fetched from HTTP-only publishers once and are pinned here: a changed
+    # file must fail this build, not silently re-trust another CA.
+    install -d $out/share/cprocsp-trust
+    cp ${./trust}/*.crt $out/share/cprocsp-trust/
+    cp ${./trust.sha256} $out/share/cprocsp-trust/trust.sha256
+    (cd $out/share/cprocsp-trust && sha256sum -c trust.sha256)
+    install -Dm755 ${./install-trust.sh} $out/libexec/install-trust.sh
+    install -Dm755 ${./refresh-crl.sh} $out/libexec/refresh-crl.sh
+
     # The vendor deb ships usr/share/applications/cptools.desktop; keep the
     # wrapper path so the menu entry starts the version that has
     # LD_LIBRARY_PATH set (the raw binary in opt/ does not).

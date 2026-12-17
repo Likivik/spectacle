@@ -106,7 +106,7 @@ YAML
     (p: p != "" && lib.hasPrefix "/run/secrets/" p)
     (envFilesOf config.systemd.services ++ envFilesOf config.systemd.user.services));
 
-  # The rendered env file the gateway/webui/dashboard load. Path comes from the
+  # The rendered env file the gateway/webui load. Path comes from the
   # template itself, not a literal, so renaming the template cannot silently
   # stop this gate from covering it.
   renderedEnv = config.sops.templates."hermes/sops-env".path;

@@ -194,19 +194,12 @@ for u in hermes-gateway; do
   [ "$S" = active ] || USER_FAILED="$USER_FAILED $u"
 done
 
-# These two need the real thing (secrets / HERMES_HOME state) and cannot succeed in
-# a guest; both were verified healthy on the live host. Require only that they are
-# not outright failed - a guest will show them activating/auto-restart, which is
+# Salem's gateway needs the real thing (secrets / HERMES_HOME state) and cannot
+# succeed in a guest; verified healthy on the live host. Require only that it is
+# not outright failed - a guest will show it activating/auto-restart, which is
 # exactly what a missing secret produces.
 #   hermes-gateway-salem  guest: 78 (EX_CONFIG)  host: active, NRestarts=0
-#   hermes-dashboard      guest: 1 (FAILURE)     host: active, NRestarts=0, webui 302
-for u in hermes-dashboard; do
-  S=$(timeout 15 sudo -u hermes XDG_RUNTIME_DIR="/run/user/$UID_H" systemctl --user is-active "$u" 2>/dev/null || true)
-  echo "  $u -> ${S:-unknown} (guest: needs real secrets/state; host: active)"
-  case "$S" in
-    failed) echo "CRITICAL_USER_UNIT_FAILED: $u"; USER_FAILED="$USER_FAILED $u" ;;
-  esac
-done
+# (hermes-dashboard is retired; the gateway Webapp owns 9119.)
 
 echo "--- FAILED user units ---"
 timeout 15 sudo -u hermes XDG_RUNTIME_DIR="/run/user/$UID_H" systemctl --user --failed --no-legend --plain 2>/dev/null || true

@@ -3,14 +3,14 @@
   den.aspects.server.hermes-agent = {
     nixos = { config, pkgs, lib, ... }: let
       # Upstream v0.21.1: otel 1.39.1 suffices (mcp 2.0.0 requires >=1.28; no
-      # code uses TraceFlags.RANDOM_TRACE_ID). Langfuse ships as bundled opt-in
-      # plugin; SDK lazy-installs into HERMES_LAZY_INSTALL_TARGET (~/.hermes/
-      # lazy-packages) on first enable. No `observability` extra upstream.
-      # version: v0.21.7 moved to stamp-based versioning — pyproject.toml now
-      # carries the `0.0.0` placeholder and the CLI reads baseVersion from
-      # install-stamp.json. Nix sources keep no .git, so nothing can infer the
-      # tag; upstream's flake leaves `version ? "0.0.0"` and stamps 0.0.0
-      # (upstream #130070, open). Pass it explicitly.
+      # code uses TraceFlags.RANDOM_TRACE_ID). Langfuse is the official catalog
+      # plugin (not bundled); its SDK and every plugin's Python deps come from
+      # extraPythonPackages — Nix PM refuses to build a venv (v1.0.6
+      # pm/nix_admission.py). Version: v0.21.7 moved to stamp-based versioning —
+      # pyproject.toml now carries the `0.0.0` placeholder and the CLI reads
+      # baseVersion from install-stamp.json. Nix sources keep no .git, so nothing
+      # can infer the tag; upstream's flake leaves `version ? "0.0.0"` and stamps
+      # 0.0.0 (upstream #130070, open). Pass it explicitly.
       # ⚠ keep in sync with the hermes-agent input tag in flake.nix /
       #   modules/defaults/inputs.nix.
       hermesVersion = "1.0.6";
@@ -32,6 +32,96 @@
         ];
       };
 
+      # Plugin deps missing from the sealed uv2nix venv. The venv is merged
+      # file-by-file (make_venv), so a nixpkgs package that duplicates anything
+      # the lock already ships (annotated-types, opentelemetry-api, ...) is a
+      # hard FileCollisionError. Instead of pulling nixpkgs' opentelemetry 1.43
+      # (its sdk imports _ExtendedAttributes, removed in the core's api 1.45.2),
+      # take the pure-Python 1.45.2 wheels — the same release as the core api.
+      # Their runtime deps (opentelemetry-api 1.45.2, typing-extensions,
+      # protobuf, requests, urllib3, googleapis-common-protos) already ship in
+      # the sealed venv. Upstream #43810 tracks a proper collision filter.
+      hermesPy = pkgs.python3Packages;
+      pyWheel = pname: version: url: hash:
+        hermesPy.buildPythonPackage {
+          inherit pname version;
+          format = "wheel";
+          src = pkgs.fetchurl { inherit url hash; };
+          dependencies = [ ];
+          doCheck = false;
+          dontCheckRuntimeDeps = true;
+        };
+      otelWheels = [
+        (pyWheel "opentelemetry-sdk" "1.45.2"
+          "https://files.pythonhosted.org/packages/9f/a5/9a3b793ef48245f2336a16beb2324c2397dbb3f987cd68942f77cca06156/opentelemetry_sdk-1.45.2-py3-none-any.whl"
+          "sha256-/5dOpw7k8dUeLsFS2zfCtibHv4K7P32GEU/YcE5xmcY=")
+        (pyWheel "opentelemetry-semantic-conventions" "0.66b2"
+          "https://files.pythonhosted.org/packages/67/bd/6bf33ed31521c565931c037e9e81bac47c1acb000e850c6e24220e2a0c00/opentelemetry_semantic_conventions-0.66b2-py3-none-any.whl"
+          "sha256-TL5h5fknXVerMXCERueTjvQpHrvmp/ym96Ypxayuh9g=")
+        (pyWheel "opentelemetry-proto" "1.45.2"
+          "https://files.pythonhosted.org/packages/7e/0d/a0b8f2b9efe2ec1abdf639d3696db9b1563ebeb11d91aac08ba7341e9122/opentelemetry_proto-1.45.2-py3-none-any.whl"
+          "sha256-A6fKG0P4n9W5ZdWXWQK7JRXAyG4kKLRWg26aYUnGI1o=")
+        (pyWheel "opentelemetry-exporter-http-transport" "0.66b2"
+          "https://files.pythonhosted.org/packages/a1/b2/c622a101f31c0e6670b82f4264c4e77c161bce415bc6fc158fda0b82e218/opentelemetry_exporter_http_transport-0.66b2-py3-none-any.whl"
+          "sha256-/V9bSQwJms2hzXuQnV6JgUNr8YzIxgmNMC0RTCcXIOk=")
+        (pyWheel "opentelemetry-exporter-otlp-common" "0.66b2"
+          "https://files.pythonhosted.org/packages/a8/47/b3049e30b339c82e3c7ec1fc692185a5d5a3ba65a94c570bb39b2c0b8424/opentelemetry_exporter_otlp_common-0.66b2-py3-none-any.whl"
+          "sha256-rOhu+3VIn5JfHvgJhWrl8MfbU05K/cYkUwIiIosSNqU=")
+        (pyWheel "opentelemetry-exporter-otlp-proto-common" "1.45.2"
+          "https://files.pythonhosted.org/packages/e6/d6/0f30d38120a949aef70528f845bf539f80df62abb4b8e62fdf69c2b6df5a/opentelemetry_exporter_otlp_proto_common-1.45.2-py3-none-any.whl"
+          "sha256-r0g7JCFwKIkvAXCWcxt5SxlreFAl0uaAiHRyD9CwWoA=")
+        (pyWheel "opentelemetry-exporter-otlp-proto-http" "1.45.2"
+          "https://files.pythonhosted.org/packages/32/65/f64d7d2450217e2989714e1dee15e19bf79a77a313387abac0cac77bc10e/opentelemetry_exporter_otlp_proto_http-1.45.2-py3-none-any.whl"
+          "sha256-bk0CUTiCnQ7leUaTDCzK1kka1NkqlY6cfuppJ4/mDPw=")
+      ];
+
+      # Langfuse Python SDK 4.15.2: the official langfuse plugin pins `==4.15.2`;
+      # nixpkgs 26.05 ships 4.0.2, so build the wheel from PyPI.
+      langfuse-sdk = pyWheel "langfuse" "4.15.2"
+        "https://files.pythonhosted.org/packages/02/de/e59da18cb5ca9cb8515a254199bd96ace8cf918788d13ded66aa2693e007/langfuse-4.15.2-py3-none-any.whl"
+        "sha256-mMJ6PAbhjESXBF8tTezOLHFu8RyyFc9bJ7vqbuCHcRU=";
+
+      # Declarative plugin sources, symlinked into ~/.hermes/plugins as
+      # nix-managed-<name>. Revisions match what was installed imperatively
+      # (plugins/.install-metadata.json on serenity, 2026-12-18).
+      official-plugins-src = pkgs.fetchFromGitHub {
+        owner = "NousResearch";
+        repo = "hermes-official-plugins";
+        rev = "e7a218f26db88426ab3e7376f0e000b6e356f5e7";
+        hash = "sha256-zDjiWUVmWUPAyasy74mUuh+d/dpBi1SBh7GZvuTjxcI=";
+      };
+      extraPlugins = [
+        (pkgs.fetchFromGitHub {
+          owner = "fishaudio";
+          repo = "fish-audio-hermes";
+          rev = "fb667ac694f1edb409512e6cc083dbfd2b74ef1a";
+          name = "fish-audio";
+          hash = "sha256-j00wM9GZFPaZ+GKbamy+fPjThM0yXiZBOJ0jlFe9q9Q=";
+        })
+        (pkgs.fetchFromGitHub {
+          owner = "simin-yuan";
+          repo = "hermes-degeneracy-guard";
+          rev = "ffc28d0ab9ac6b6c0cbb118ed5fb0c06909a3dc1";
+          name = "degeneracy-guard";
+          hash = "sha256-/64VzhB0YWcerTJKmg3Ga67K7P+IpxxuT59ztul4vsQ=";
+        })
+        (pkgs.fetchFromGitHub {
+          owner = "stasstepv";
+          repo = "hermes-pwa";
+          rev = "7dc780bf80eb957ad0c2826954b54adce7db7ad5";
+          name = "hermes-pwa";
+          hash = "sha256-/ikFmbux/mazChn5WkaZwKhtbbRNsIIKAlusEb7HKUM=";
+        })
+        (pkgs.runCommand "langfuse" { } ''
+          mkdir -p $out
+          cp -r ${official-plugins-src}/langfuse/. $out/
+        '')
+        (pkgs.runCommand "telegram-business" { } ''
+          mkdir -p $out
+          cp -r ${./plugins/telegram-business}/. $out/
+        '')
+      ];
+
       hermes-pkg-raw = pkgs.callPackage "${hermes-src}/nix/hermes-agent.nix" {
         # Use hermes-agent's OWN pinned pyproject stack, not ours: its
         # python.nix calls uv2nix APIs (e.g. `default-groups`) that older
@@ -43,6 +133,12 @@
           pkgs.callPackage "${hermes-src}/nix/pm-packages.nix" { }
         );
         extraDependencyGroups = [ "messaging" "anthropic" ];
+        # Plugin deps the Nix package must carry (message config.yaml's plugin
+        # set). msgpack: fish-audio (>=1.0,<2); otelWheels + langfuse-sdk:
+        # langfuse's missing requires (the rest ships in the sealed venv).
+        extraPythonPackages =
+          [ hermesPy.msgpack hermesPy.backoff hermesPy.wrapt ]
+          ++ otelWheels ++ [ langfuse-sdk ];
         version = hermesVersion;
         rev = inputs.hermes-agent.rev or null;
         lastModified = inputs.hermes-agent.lastModified or null;
@@ -652,6 +748,21 @@ GITEOF
           # upgrades; per-boot is the safe idiom (audited 2026-11-13, kept:
           # it is the documented step for runtime changes, not 0.21-era cruft).
           ${pkgs.sudo}/bin/sudo -u hermes XDG_RUNTIME_DIR=/run/user/$(id -u hermes) ${pkgs.podman}/bin/podman system migrate || true
+        '';
+
+        # Declarative plugin sources (upstream moduleCommon.nix pattern): old
+        # nix-managed-* symlinks are dropped first, so a plugin removed from the
+        # list disappears; user-installed plugin dirs are left alone (delete the
+        # imperative copy when moving a plugin here, or Hermes sees the name twice).
+        system.activationScripts."hermes-plugins" = lib.stringAfter [ "hermes-seed" ] ''
+          find /var/lib/hermes/.hermes/plugins -maxdepth 1 -type l -name 'nix-managed-*' -delete 2>/dev/null || true
+          ${lib.concatMapStringsSep "\n" (plugin: ''
+            if [ ! -f ${plugin}/plugin.yaml ]; then
+              echo "hermes-agent: ERROR extraPlugins entry '${plugin}' has no plugin.yaml" >&2
+              exit 1
+            fi
+            ln -sfn ${plugin} /var/lib/hermes/.hermes/plugins/nix-managed-${lib.getName plugin}
+          '') extraPlugins}
         '';
 
         system.activationScripts."hermes-profile-env" = lib.stringAfter [ "hermes-seed" ] ''

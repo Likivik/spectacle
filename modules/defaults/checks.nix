@@ -150,9 +150,9 @@
             };
           in
           pkgs.runCommand "hermes-cron-dispatch-fix" { } ''
-            src=$(find ${hermes-pkg} ${hermes-pkg.hermesVenv} -name process_registry.py -print -quit 2>/dev/null)
+            src=$(find ${hermes-pkg} ${hermes-pkg.hermesVenv} -name systemd_scope.py -print -quit 2>/dev/null)
             if [ -z "$src" ]; then
-              echo "FAIL: process_registry.py not found in the pinned hermes-agent" >&2
+              echo "FAIL: systemd_scope.py not found in the pinned hermes-agent" >&2
               exit 1
             fi
             echo "checking $src"

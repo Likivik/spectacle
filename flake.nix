@@ -21,7 +21,7 @@
       inputs.nixpkgs-lib.follows = "nixpkgs";
     };
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent/8fc0374447313e276f6b9a2764bfc750190c966a";
+      url = "github:NousResearch/hermes-agent/bfc3c81caa2837c53baa6930c3c9a458b1c0acc0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     hermes-webui = {

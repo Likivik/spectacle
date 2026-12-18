@@ -13,7 +13,7 @@
       # (upstream #130070, open). Pass it explicitly.
       # ⚠ keep in sync with the hermes-agent input tag in flake.nix /
       #   modules/defaults/inputs.nix.
-      hermesVersion = "0.23.4";
+      hermesVersion = "1.0.6";
 
       # v0.23.1's nix/pm-packages.nix backports NixOS/patchelf#672 onto
       # `patchelf` unconditionally, but that patch is written for 0.19 and
@@ -29,23 +29,6 @@
         src = inputs.hermes-agent;
         patches = [
           ./hermes-patchelf-gate.patch
-          # NOTE (2026-11-18): the hash patch is disabled. Serenity's nix 3.23.0 now
-          # reproduces upstream's value x+ywbF… for these deps; the 2aUFZtf… pin can no
-          # longer be satisfied (hash mismatch at build). Keeping upstream's value means
-          # one less patch. Re-enable if a builder goes back to the old normalisation.
-          # ./hermes-pnpm-deps-hash.patch
-          # PM assumes a source checkout: it stamps the environment with
-          # sha256(<project>/uv.lock) and synthesises a workspace from
-          # <project>/pyproject.toml (pm/packages.py, pm/workspace.py). A nix
-          # install seals the code in a store venv, so repo_root() resolves to
-          # site-packages where neither file is. v0.23.1 then hard-fails
-          # (`hermes pm install` dies in sync(extras); plugin admission refuses
-          # with "uv.lock: No such file"). Patch project_root() to fall back to
-          # the wrapper's HERMES_INSTALL_ROOT — the directory upstream already
-          # uses for install-stamp.json — and ship the two files there below.
-          # Upstream has the same fix in flight (#140767 stamp-only, #152351
-          # avoids the path); drop this when either lands.
-          ./hermes-pm-project-root.patch
         ];
       };
 
@@ -65,22 +48,7 @@
         lastModified = inputs.hermes-agent.lastModified or null;
       };
 
-      # The project template PM requires (see hermes-pm-project-root.patch).
-      # project_root() still keys install_state_dir (upstream value, untouched),
-      # but in a nix install it points at site-packages and holds no project
-      # files. PM therefore uses the wrapper's HERMES_INSTALL_ROOT — the
-      # directory upstream already uses for install-stamp.json — as the
-      # template source, and this ships the real files there. Mode is moot: the
-      # store normalises every file to 0444, which is why the patch also chmods
-      # the snapshot writable before rewriting it.
-      hermes-pkg = hermes-pkg-raw.overrideAttrs (o: {
-        postInstall = (o.postInstall or "") + ''
-          install -m644 ${hermes-src}/pyproject.toml \
-            $out/share/hermes-agent/pyproject.toml
-          install -m644 ${hermes-src}/uv.lock \
-            $out/share/hermes-agent/uv.lock
-        '';
-      });
+      hermes-pkg = hermes-pkg-raw;
 
       # Extra (non-default) Hermes profiles. `default` stays hardcoded below for
       # zero churn; these get parameterized gateway units.

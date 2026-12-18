@@ -48,7 +48,7 @@
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Upstream, pinned by commit. 8fc03744 = v0.23.4 (released 2026-11-24):
+    # Upstream, pinned by commit. bfc3c81c = v1.0.6 (released 2026-12-16):
     # a tag re-resolves on every rebuild and silently rewrites flake.lock, so
     # hosts drift — same reason the generated flake.nix records the commit.
     #
@@ -64,7 +64,7 @@
     # an aspect — two definitions conflict and break 
     # (and its check-flake-file guard) outright.
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent/8fc0374447313e276f6b9a2764bfc750190c966a";
+      url = "github:NousResearch/hermes-agent/bfc3c81caa2837c53baa6930c3c9a458b1c0acc0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     llm-agents = {

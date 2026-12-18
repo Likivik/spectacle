@@ -232,8 +232,17 @@ echo "--- hermes version (install stamp -> CLI; upstream #130070 / #135217) ---"
 # written by the hermes-agent aspect); the literal is only a fallback so a
 # missing file is loud instead of silently passing.
 EXPECTED=$(cat /etc/hermes-expected-version 2>/dev/null || echo "v0.23.1")
-HV=$(timeout 60 sudo -u hermes HOME=/var/lib/hermes HERMES_HOME=/var/lib/hermes/.hermes \
-  /run/current-system/sw/bin/hermes -V 2>&1 | head -1)
+# v1.0.6's -V also prints update status and probes the network; in the smoke guest
+# that probe can be slow. `timeout ... | head -1` deadlocks when timeout kills sudo
+# but the hermes child survives holding the pipe — so capture to a file, and bound
+# hermes itself with an inner timeout run as the hermes user.
+VOUT=/run/serenity-hermes-version.out
+rm -f "$VOUT"
+timeout -k 5 120 sudo -u hermes \
+  /run/current-system/sw/bin/timeout -k 5 110 \
+  /run/current-system/sw/bin/env HOME=/var/lib/hermes HERMES_HOME=/var/lib/hermes/.hermes \
+  /run/current-system/sw/bin/hermes -V >"$VOUT" 2>&1 </dev/null || true
+HV=$(head -1 "$VOUT" 2>/dev/null)
 echo "  ${HV:-<no output>}  (expected ${EXPECTED})"
 case "$HV" in
   *"$EXPECTED"*) echo "HERMES_VERSION_OK" ;;
@@ -574,7 +583,7 @@ fi
 echo "--- crypto-gost policy and cptools wrapper ---"
 # policy.json must be a FLAT object: the {"policies":{...}} wrapper is ignored
 # by Chromium and chrome://policy showed CACertificates as "Not set".
-if python3 -c 'import json,sys; d=json.load(open("/etc/chromium/policies/managed/policy.json")); sys.exit(0 if "policies" not in d and "CACertificates" in d and len(d["CACertificates"])==2 else 1)' 2>/dev/null; then
+if /run/current-system/sw/bin/python3 -c 'import json,sys; d=json.load(open("/etc/chromium/policies/managed/policy.json")); sys.exit(0 if "policies" not in d and "CACertificates" in d and len(d["CACertificates"])==2 else 1)' 2>/dev/null; then
   echo "CGOST_POLICY_OK"
 else
   echo "CGOST_POLICY_MISSING"

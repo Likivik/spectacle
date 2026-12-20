@@ -19,7 +19,7 @@
       # and a literal secret in the Nix store is forbidden. The file is root-only
       # 0400 and survives reboots; delete it once the first account exists.
       virtualisation.oci-containers.containers.flowplan = {
-        image = "ghcr.io/yannicschuller/flowplan@sha256:156e0e6dc4b6a27ef2f24f87f4e8887c23ecfc726fc1ab1649c5d5d4b19ff277";
+        image = "ghcr.io/yannicschuller/flowplan@sha256:b3aa1314f9d7300371b964a457bca8e986f59c7229803b3135bafb211778eb4c"; # 0.15.0
         autoStart = true;
         environmentFiles = [ "/run/flowplan.env" ];
         environment = {

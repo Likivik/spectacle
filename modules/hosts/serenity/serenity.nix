@@ -7,6 +7,7 @@
       den.aspects.core
       den.aspects.desktop.common-core
       den.aspects.desktop.common-extra.peripherals-extra
+      den.aspects.desktop.common-extra.gaming
 
       den.aspects.desktop.desktopManagers.kde
 

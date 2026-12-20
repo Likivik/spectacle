@@ -1,0 +1,193 @@
+diff --git a/hermes_cli/desktop_plugin_halves.py b/hermes_cli/desktop_plugin_halves.py
+index f80f6db0ef315..208ffca709870 100644
+--- a/hermes_cli/desktop_plugin_halves.py
++++ b/hermes_cli/desktop_plugin_halves.py
+@@ -25,6 +25,7 @@
+ import stat
+ import tempfile
+ import threading
++import time
+ from pathlib import Path
+ from typing import Literal, NamedTuple
+ 
+@@ -48,6 +49,11 @@
+ #: Public: ``desktop_plugin_install`` takes it too, so a clone-publish never interleaves with a
+ #: reconcile pass copying the same package's folder.
+ ROOT_WRITER = threading.Lock()
++# The two mkdtemp suffixes publishing into this root: Python's eight [a-z0-9_] characters and
++# Node's (libuv) six [A-Za-z0-9]. The hidden prefix is reserved for temporary publishes.
++_STAGING_NAME = re.compile(r"^\..+\.staging-(?:[a-z0-9_]{8}|[A-Za-z0-9]{6})$")
++# Electron publishes into this root too, outside ROOT_WRITER; allow ample time for in-flight copies.
++_ABANDONED_STAGING_AGE_S = 60 * 60
+ 
+ 
+ def _is_link(path: Path) -> bool:
+@@ -192,12 +198,17 @@ def publish_desktop_tree(source_dir: Path, target: Path, marker: dict | None, ig
+     staged = staging / target.name
+     try:
+         shutil.copytree(source_dir, staged, symlinks=True, ignore=ignore)
++        # A read-only source (the Nix store, a deb/rpm install) copies as 0555 folders, which take no marker.
++        for folder, _dirs, _files in os.walk(staged):
++            os.chmod(folder, os.stat(folder).st_mode | stat.S_IWUSR)
+         if marker is None:
+             # Only an installer writes the marker or the origin: one shipped in the repository would
+             # claim another package's agent half, or a catalog entry (Electron drops both too).
+             (staged / PACKAGE_MARKER).unlink(missing_ok=True)
+             write_install_origin(staged, origin)
+         else:
++            # A marker shipped in a read-only package copies as 0444, which takes no overwrite.
++            (staged / PACKAGE_MARKER).unlink(missing_ok=True)
+             _write_marker(staged, marker)
+         if _is_link(target):
+             target.unlink()
+@@ -205,7 +216,7 @@ def publish_desktop_tree(source_dir: Path, target: Path, marker: dict | None, ig
+             rmtree_readonly(target)
+         os.rename(staged, target)
+     finally:
+-        shutil.rmtree(staging, ignore_errors=True)
++        rmtree_readonly(staging, ignore_errors=True)
+ 
+ 
+ def _desktop_entry(package_dir: Path, name: str) -> tuple[Path, os.stat_result] | None:
+@@ -487,6 +498,26 @@ def adopt_desktop_half(hermes_root: Path, app_root: Path, profile: str, name: st
+     return {"published": [str(published)] if published is not None else [], "refused": []}
+ 
+ 
++def _prune_abandoned_staging(app_root: Path) -> None:
++    """Reclaim old hidden staging copies from failed reconciles, without touching active publishers."""
++    cutoff = time.time() - _ABANDONED_STAGING_AGE_S
++    try:
++        with os.scandir(app_root) as entries:
++            candidates = [entry for entry in entries if _STAGING_NAME.fullmatch(entry.name)]
++    except FileNotFoundError:
++        return
++    except OSError as exc:
++        logger.warning("desktop-plugins: cannot list staging folders in %s: %s", app_root, exc)
++        return
++
++    for entry in candidates:
++        try:
++            if entry.is_dir(follow_symlinks=False) and entry.stat(follow_symlinks=False).st_mtime <= cutoff:
++                rmtree_readonly(entry.path)
++        except OSError as exc:
++            logger.warning("desktop-plugins: cannot remove abandoned staging %s: %s", entry.path, exc)
++
++
+ def reconcile_desktop_halves(hermes_root: Path, app_root: Path) -> list[str]:
+     """Materialize every local home's desktop halves into *app_root*, one copy per name: a copy keeps
+     following the package it was taken from, and a name with no copy yet takes the first home that has it
+@@ -541,4 +572,5 @@ def reconcile_desktop_halves_report(hermes_root: Path, app_root: Path) -> dict:
+                 else:
+                     shutil.rmtree(folder, ignore_errors=True)
+                 touched.append(str(folder))
++        _prune_abandoned_staging(app_root)
+         return {"touched": touched, "refused": [entry for entry in refused if entry["name"] not in seen]}
+diff --git a/tests/hermes_cli/test_desktop_plugin_halves_tree.py b/tests/hermes_cli/test_desktop_plugin_halves_tree.py
+index ce42f0d399b2b..0a7167743b43e 100644
+--- a/tests/hermes_cli/test_desktop_plugin_halves_tree.py
++++ b/tests/hermes_cli/test_desktop_plugin_halves_tree.py
+@@ -2,13 +2,24 @@
+ 
+ A link in it would publish whatever it points at on the host into the served ``desktop-plugins/``
+ folder. A dev checkout linked into ``plugins/`` still publishes its ``desktop/`` folder as it stands.
++A read-only package (the Nix store, a deb/rpm install) publishes too, and no staging folder outlives a
++publish (#154579).
+ """
+ 
++import json
++import os
++import stat
++import time
+ from pathlib import Path
+ 
+ import pytest
+ 
+-from hermes_cli.desktop_plugin_halves import reconcile_desktop_halves, reconcile_desktop_halves_report
++from hermes_cli.desktop_plugin_halves import (
++    PACKAGE_MARKER,
++    publish_desktop_tree,
++    reconcile_desktop_halves,
++    reconcile_desktop_halves_report,
++)
+ 
+ pytestmark = pytest.mark.platforms("posix")
+ 
+@@ -45,3 +56,78 @@ def test_a_linked_dev_checkout_still_publishes_its_desktop_folder(tmp_path):
+ 
+     assert reconcile_desktop_halves(root, app_root) == [str(app_root / "media")]
+     assert (app_root / "media" / "plugin.js").read_text(encoding="utf-8") == "export default {}"
++
++
++@pytest.fixture
++def read_only():
++    """Strip the write bits from a tree as a package manager installs it; restore them so tmp cleanup works."""
++    if os.geteuid() == 0:
++        pytest.skip("root ignores directory write permissions")
++    trees = []
++
++    def _make(tree: Path) -> Path:
++        trees.append(tree)
++        for folder, _dirs, files in os.walk(tree, topdown=False):
++            for name in files:
++                os.chmod(Path(folder) / name, stat.S_IRUSR)
++            os.chmod(folder, stat.S_IRUSR | stat.S_IXUSR)
++        return tree
++
++    yield _make
++    for tree in trees:
++        for folder, _dirs, files in os.walk(tree):
++            os.chmod(folder, stat.S_IRWXU)
++            for name in files:
++                os.chmod(Path(folder) / name, stat.S_IRUSR | stat.S_IWUSR)
++
++
++def test_a_read_only_package_publishes_its_desktop_half_and_leaves_no_staging_folder(tmp_path, read_only):
++    root, app_root = tmp_path / "hermes", tmp_path / "hermes" / "desktop-plugins"
++    package = root / "plugins" / "media"
++    (package / "desktop" / "assets").mkdir(parents=True)
++    (package / "plugin.yaml").write_text("name: media\n", encoding="utf-8")
++    (package / "desktop" / "plugin.js").write_text("export default {}", encoding="utf-8")
++    (package / "desktop" / "assets" / "icon.svg").write_text("<svg/>", encoding="utf-8")
++    (package / "desktop" / PACKAGE_MARKER).write_text('{"package": "shipped"}', encoding="utf-8")
++    read_only(package)
++
++    assert reconcile_desktop_halves(root, app_root) == [str(app_root / "media")]
++    assert json.loads((app_root / "media" / PACKAGE_MARKER).read_text(encoding="utf-8"))["package"] == "media"
++    assert sorted(p.name for p in app_root.iterdir()) == ["media"]
++
++
++def test_a_publish_that_fails_on_a_read_only_tree_leaves_no_staging_folder(tmp_path, read_only):
++    source, app_root = tmp_path / "src", tmp_path / "desktop-plugins"
++    (source / "assets").mkdir(parents=True)
++    (source / "plugin.js").write_text("export default {}", encoding="utf-8")
++    (source / "assets" / "icon.svg").write_text("<svg/>", encoding="utf-8")
++    (source / "unreadable.js").write_text("secret", encoding="utf-8")
++    read_only(source)
++    os.chmod(source / "unreadable.js", 0)
++
++    with pytest.raises(OSError):
++        publish_desktop_tree(source, app_root / "media", {"package": "media"})
++    assert list(app_root.iterdir()) == []
++
++
++def test_reconcile_removes_abandoned_read_only_staging_without_touching_recent_or_user_folders(tmp_path, read_only):
++    root, app_root = tmp_path / "hermes", tmp_path / "hermes" / "desktop-plugins"
++    abandoned = app_root / ".media.staging-abcdefgh"
++    abandoned_electron = app_root / ".media.staging-AbC12x"
++    recent = app_root / ".media.staging-ijklmnop"
++    lookalike = app_root / ".media.staging-AbC12"
++    for staging in (abandoned, abandoned_electron, recent, lookalike):
++        (staging / "media").mkdir(parents=True)
++        (staging / "media" / "plugin.js").write_text("export default {}", encoding="utf-8")
++    (app_root / "notes").mkdir()
++    old = time.time() - 2 * 60 * 60  # Older than the real one-hour cleanup threshold.
++    for staging in (abandoned, abandoned_electron, lookalike):
++        read_only(staging)
++        os.utime(staging, (old, old))
++
++    assert reconcile_desktop_halves_report(root, app_root) == {"touched": [], "refused": []}
++    assert not abandoned.exists()
++    assert not abandoned_electron.exists()
++    assert (recent / "media" / "plugin.js").exists()
++    assert (lookalike / "media" / "plugin.js").exists()
++    assert (app_root / "notes").is_dir()

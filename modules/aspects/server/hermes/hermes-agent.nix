@@ -29,6 +29,13 @@
         src = inputs.hermes-agent;
         patches = [
           ./hermes-patchelf-gate.patch
+          # PR #154676 (issue #154579): publish_desktop_tree must make its staged
+          # copy owner-writable before writing the marker, and clean staging with
+          # rmtree_readonly. Without it a nix-managed plugin's desktop half
+          # (fish-audio) fails with EACCES every reconcile and leaks a read-only
+          # .staging-* dir. DROP this patch when a hermes-agent bump includes
+          # #154676 (or #167766 plus the staging cleanup).
+          ./hermes-desktop-readonly-staging.patch
         ];
       };
 

@@ -47,10 +47,22 @@
         systemd.services.torrserver = {
           # The gst binary shells out to gst-launch-1.0 (gstreamer) and
           # gst-discoverer-1.0 (gst-plugins-base) — both must be on PATH.
-          path = gstPlugins;
+          # ffprobe (ffmpeg) lets it probe codecs without the gst fallback.
+          path = gstPlugins ++ [ pkgs.ffmpeg ];
           environment = {
             GST_PLUGIN_SYSTEM_PATH_1_0 = lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" gstPlugins;
+            # The binary dlopens gstreamer/glib at runtime; nixpkgs sets no
+            # RPATH for those, so the loader must be told where they live.
+            LD_LIBRARY_PATH = lib.makeLibraryPath (gstPlugins ++ [ pkgs.glib ]);
           };
+          # Seed settings.json once (never clobber: TorrServe rewrites it
+          # itself afterwards). tmpfiles' C rule is skipped by systemd for
+          # paths under /Storage (unsafe ownership transition).
+          preStart = ''
+            if [ ! -e /Storage/torrserve/ts/settings.json ]; then
+              install -m 0640 -o hermes -g hermes ${./settings.json} /Storage/torrserve/ts/settings.json
+            fi
+          '';
           # Module default is 512 — the hermes user runs the agent, browsers and
           # playwright (thousands of threads), so exec fails with EAGAIN.
           serviceConfig.LimitNPROC = lib.mkForce 8192;
@@ -59,12 +71,6 @@
         systemd.tmpfiles.rules = [
           "d /Storage/torrserve 0750 hermes hermes - -"
           "d /Storage/torrserve/ts 0750 hermes hermes - -"
-          # Module creates logDir too, but its rule may land after the unit
-          # tries to start (the mount-namespace ReadWritePaths needs the dir).
-          "d /Storage/torrserve/log 0750 hermes hermes - -"
-          # Seed once (C = copy if missing, never clobber): TorrServe rewrites
-          # settings.json itself afterwards.
-          "C /Storage/torrserve/ts/settings.json 0640 hermes hermes - ${./settings.json}"
         ];
       };
   };

@@ -51,11 +51,17 @@
           environment = {
             GST_PLUGIN_SYSTEM_PATH_1_0 = lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" gstPlugins;
           };
+          # Module default is 512 — the hermes user runs the agent, browsers and
+          # playwright (thousands of threads), so exec fails with EAGAIN.
+          serviceConfig.LimitNPROC = lib.mkForce 8192;
         };
 
         systemd.tmpfiles.rules = [
           "d /Storage/torrserve 0750 hermes hermes - -"
           "d /Storage/torrserve/ts 0750 hermes hermes - -"
+          # Module creates logDir too, but its rule may land after the unit
+          # tries to start (the mount-namespace ReadWritePaths needs the dir).
+          "d /Storage/torrserve/log 0750 hermes hermes - -"
           # Seed once (C = copy if missing, never clobber): TorrServe rewrites
           # settings.json itself afterwards.
           "C /Storage/torrserve/ts/settings.json 0640 hermes hermes - ${./settings.json}"

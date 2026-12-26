@@ -333,6 +333,7 @@
             ollama.ports = [ 11434 ];
             avahi.udp = [ 5353 ];
             torrserver.ports = [ 8090 ];
+            torrserver-lampa.ports = [ 8091 ];
             qbittorrent = {
               ports = [ 8085 6881 ];
               udp = [ 6881 ];
@@ -347,6 +348,7 @@
             ollama = [ "lan" "tailnet" ];
             avahi = [ "lan" ];
             torrserver = [ "lan" "tailnet" ];
+            torrserver-lampa = [ "lan" "tailnet" ];
             qbittorrent = [ "lan" "tailnet" ];
             minidlna = [ "lan" ];
           };

@@ -72,6 +72,35 @@
           "d /Storage/torrserve 0750 hermes hermes - -"
           "d /Storage/torrserve/ts 0750 hermes hermes - -"
         ];
+
+        # Lampa (bylampa.online) sends Referer/Origin with its own host; TorrServe's
+        # WAF hard-blocks that host (defaultBlockedReferers in web/waf/referer.go,
+        # not configurable) and answers 403. This proxy strips those headers so
+        # Lampa reaches TorrServe on :8091.
+        services.nginx = {
+          enable = true;
+          virtualHosts."torrserve-lampa" = {
+            listen = [
+              {
+                addr = "0.0.0.0";
+                port = 8091;
+              }
+            ];
+            locations."/" = {
+              proxyPass = "http://127.0.0.1:8090";
+              extraConfig = ''
+                proxy_set_header Host $host;
+                proxy_set_header Referer "";
+                proxy_set_header Origin "";
+                proxy_set_header X-Lampa-Origin "";
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_read_timeout 600s;
+                client_max_body_size 100m;
+              '';
+            };
+          };
+        };
       };
   };
 }

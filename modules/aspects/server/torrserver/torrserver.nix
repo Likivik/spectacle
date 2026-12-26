@@ -10,18 +10,56 @@
     # TODO: make user management dynamic instead of hardcoding likivik+watcher
     # (user block causes Den to evaluate nixos block per-user, duplicating
     #  option declarations from the torrserver flake module import)
+    #
+    # gst build: Lampa (webOS) plays MKV HEVC only through the /gst HLS
+    # endpoints. The nixpkgs build compiled GStreamer out (built_in=false), so
+    # the MatriX gst release binary is used instead (./gst-package.nix) with
+    # GStreamer 1.28 plugins on the service PATH.
     nixos =
-      { config, ... }:
+      { config, pkgs, lib, ... }:
+      let
+        gstPlugins = with pkgs.gst_all_1; [
+          gstreamer
+          gst-plugins-base
+          gst-plugins-good
+          gst-plugins-bad
+          gst-plugins-ugly
+          gst-libav
+        ];
+      in
       {
         imports = [ inputs.torrserver.nixosModules.default ];
         services.torrserver = {
           enable = true;
-          maxCacheSize = "5GB";
-          enableDLNA = true;
-          torrentsDir = "/Storage/Torrents";
+          package = pkgs.callPackage ../../../../pkgs/torrserver-gst { };
+          port = 8090;
+          user = "hermes";
+          group = "hermes";
+          dataDir = "/Storage/torrserve/ts";
+          logDir = "/Storage/torrserve/log";
+          maxCacheSize = "1GB";
+          # NOTE: the flake module declares enableDLNA but never passes it to
+          # ExecStart (checked in nixos.nix) — DLNA lives in settings.json and
+          # minidlna serves the finished downloads anyway.
+          enableDLNA = false;
         };
-        users.users.likivik.extraGroups = [ "torrserver" ];
-        users.users.watcher.extraGroups = [ "torrserver" ];
+
+        systemd.services.torrserver = {
+          # The gst binary shells out to gst-launch-1.0 (gstreamer) and
+          # gst-discoverer-1.0 (gst-plugins-base) — both must be on PATH.
+          path = gstPlugins;
+          environment = {
+            GST_PLUGIN_SYSTEM_PATH_1_0 = lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" gstPlugins;
+          };
+        };
+
+        systemd.tmpfiles.rules = [
+          "d /Storage/torrserve 0750 hermes hermes - -"
+          "d /Storage/torrserve/ts 0750 hermes hermes - -"
+          # Seed once (C = copy if missing, never clobber): TorrServe rewrites
+          # settings.json itself afterwards.
+          "C /Storage/torrserve/ts/settings.json 0640 hermes hermes - ${./settings.json}"
+        ];
       };
   };
 }

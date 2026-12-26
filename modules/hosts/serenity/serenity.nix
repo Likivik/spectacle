@@ -31,6 +31,14 @@
       den.aspects.server.hermes-agent
       den.aspects.server.hermes-webui
       den.aspects.server.email
+
+      # ── Media stack (implemented 2026-12-26) ────────────────────────────
+      # torrserver (gst build, :8090) feeds Lampa on the TV over HLS;
+      # qbittorrent (:8085) downloads to /Storage/qbittorrent/downloads,
+      # minidlna (:8200) serves that folder to the TV's native player.
+      den.aspects.torrserver
+      den.aspects.server.qbittorrent
+      den.aspects.server.minidlna
     ];
 
     maid = {
@@ -324,11 +332,23 @@
             ssh.ports = [ 22 ];
             ollama.ports = [ 11434 ];
             avahi.udp = [ 5353 ];
+            torrserver.ports = [ 8090 ];
+            qbittorrent = {
+              ports = [ 8085 6881 ];
+              udp = [ 6881 ];
+            };
+            minidlna = {
+              ports = [ 8200 ];
+              udp = [ 1900 ];
+            };
           };
           grants = {
             ssh = [ "lan" "tailnet" ];
             ollama = [ "lan" "tailnet" ];
             avahi = [ "lan" ];
+            torrserver = [ "lan" "tailnet" ];
+            qbittorrent = [ "lan" "tailnet" ];
+            minidlna = [ "lan" ];
           };
         };
 

@@ -504,7 +504,41 @@
         #    Serenity is not hibernated (zram cannot back hibernation), and
         #    swapon order is by priority, so /dev/sdb3 stays the slow fallback.
         zramSwap.enable = true;
-        zramSwap.memoryPercent = 50;
+        # 75% uncompressed ceiling (~11.6 GiB). Thin-provisioned: only the
+        # compressed contents take RAM (7.3 GiB of pages currently fit in
+        # ~2 GiB), so the extra headroom costs nothing until used and keeps
+        # overflow off the SSD swap partition.
+        zramSwap.memoryPercent = 75;
+
+        # MGLRU exists in this kernel (CONFIG_LRU_GEN_ENABLED=y) but its
+        # thrashing-prevention valve defaults to 0. With the valve open, the
+        # OOM killer fires when the last 1000 ms of working set cannot stay
+        # resident — a freezed box stops being possible; kernel picks by
+        # oom_score, so Gradle workers (oom_score_adj=200) die before the
+        # desktop or the hermes gateway. See notes/plan-oom-freeze-fix.md.
+        systemd.services.mglru-thrash-prevention = {
+          description = "Enable MGLRU thrashing prevention (min_ttl_ms=1000)";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "local-fs.target" ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+          };
+          script = ''
+            echo 1000 > /sys/kernel/mm/lru_gen/min_ttl_ms
+          '';
+        };
+
+        # zram is the primary swap: a fault is a decompress, not disk I/O, so
+        # swappiness 60 tells the kernel the wrong cost ratio and it evicts hot
+        # page cache. Kernel doc allows >100 for in-RAM swap; page-cluster 0
+        # stops readahead on zram. watermark_scale_factor 125 starts reclaim
+        # earlier instead of stalling in direct reclaim.
+        boot.kernel.sysctl = {
+          "vm.swappiness" = 150;
+          "vm.page-cluster" = 0;
+          "vm.watermark_scale_factor" = 125;
+        };
 
         # 2. oomd — kill inside a cgroup *before* the kernel thrash-locks the
         #    whole box. systemd slices, as on erebus.

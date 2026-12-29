@@ -35,6 +35,10 @@
         DeviceAllow = [ "char-nvidiactl" "char-nvidia-frontend" "char-nvidia-uvm" "char-dri" ];
         SupplementaryGroups = [ "video" "render" ];
         PrivateDevices = false;
+        # Soft memory ceiling: RSS is normally 150–310 MiB, peaks ~1.7 GiB.
+        # MemoryHigh throttles reclaim instead of killing (no OOM), so the
+        # model unit cannot crowd out the desktop at a spike.
+        MemoryHigh = "2G";
       };
       # Control Deck ollama_proxy.py: translates Ollama /api/{tags,embed,chat}
       # to llama.cpp's OpenAI endpoints. Pinned to upstream commit

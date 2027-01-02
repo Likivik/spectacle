@@ -62,6 +62,7 @@
         openssh.authorizedKeys.keys = [
           # hermes@erebus
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIECMxs9cBFN8Adq8AJ9I62gVNFTkgNkr0ikg+VkWbHx1 hermes@erebus"
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIABZtAu1mXwxosbeTcPApMZk57Xo3QVYElFDehgqj2h1 hermes@erebus (reinstall 2026-12-30)"
           # hermes@serenity — the agent running on serenity deploys this host
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAxgjvMCf4tUu9geCOifsHdlMK9md9D0ykkcxca47WeD hermes@serenity-flip-2026-10-05"
           # likivik@traversal

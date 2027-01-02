@@ -312,7 +312,9 @@ This repo uses **jj** (Jujutsu) on top of git. jj is the primary VCS.
    #  switch --flake .#serenity` — the cgroup hazard is agent-specific.)
 
    # Erebus / Traversal / Poweredge (remote)
-   nixos-rebuild switch --flake .#erebus --build-host likivik@erebus --target-host likivik@erebus --elevate=sudo
+   # Erebus's tailscale node is `erebus-3` (100.69.167.88); the bare `erebus`
+   # peer is a stale offline node — address the live one.
+   nixos-rebuild switch --flake .#erebus --build-host likivik@erebus-3 --target-host likivik@erebus-3 --elevate=sudo
    nixos-rebuild switch --flake .#traversal --build-host likivik@traversal --target-host likivik@traversal --elevate=sudo
    nixos-rebuild switch --flake .#poweredge --build-host likivik@poweredge --target-host likivik@poweredge --elevate=sudo
    ```
@@ -389,3 +391,26 @@ This repo uses **jj** (Jujutsu) on top of git. jj is the primary VCS.
    - git commands still work: `git log`, `git status`, `git diff`
    - But prefer jj for all create/commit/push operations
    - If jj breaks: `git checkout` + `git commit` still function
+
+## Agent ssh trust after a re-deploy / reinstall (mandatory)
+
+Every Hermes host's `hermes` user reaches the others as `likivik` with its own
+ed25519 key (`/var/lib/hermes/.ssh/id_ed25519`, comment `hermes@<host>`). A
+reinstall regenerates that key, and the gateway silently loses ssh until the
+trust is re-wired. Run this step after **any** reinstall / new host, from a
+host that already has working access (serenity's `hermes` is authorized on
+`hermes@erebus-3` and on `likivik@` every peer):
+
+```bash
+scripts/agent-ssh-trust.sh erebus-3    # new host's tailscale name
+```
+
+It is idempotent and: reads the new host's hermes pubkey, installs its
+`~/.ssh/config` (Host aliases, `BatchMode yes`, `StrictHostKeyChecking yes`)
+and `known_hosts` (pinned peer ed25519 host keys — without them ssh dies on
+"Host key verification failed" before auth), appends the new pubkey to every
+peer's `/home/likivik/.ssh/authorized_keys`, and verifies
+`ssh -o BatchMode=yes likivik@<peer> hostname` from the new host. The runtime
+append is not durable: the script prints the pubkey — commit it into
+`users.users.likivik.openssh.authorizedKeys.keys` on serenity, poweredge,
+traversal, afterglow-avia and the host's own block in the same PR.

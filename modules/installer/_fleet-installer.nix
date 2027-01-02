@@ -36,6 +36,7 @@
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPyWUPBV/fxkioRPFJ5ws3XQYwMX0hzo6SmQSJkLSV5w likivik@gmail.com"
     # hermes@erebus
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIECMxs9cBFN8Adq8AJ9I62gVNFTkgNkr0ikg+VkWbHx1 hermes@erebus"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIABZtAu1mXwxosbeTcPApMZk57Xo3QVYElFDehgqj2h1 hermes@erebus (reinstall 2026-12-30)"
   ];
 
   # --- Networking ---

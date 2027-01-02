@@ -13,7 +13,7 @@
       # 0.0.0 (upstream #130070, open). Pass it explicitly.
       # ⚠ keep in sync with the hermes-agent input tag in flake.nix /
       #   modules/defaults/inputs.nix.
-      hermesVersion = "1.0.6";
+      hermesVersion = "1.1.3";
 
       # v0.23.1's nix/pm-packages.nix backports NixOS/patchelf#672 onto
       # `patchelf` unconditionally, but that patch is written for 0.19 and
@@ -43,9 +43,9 @@
       # file-by-file (make_venv), so a nixpkgs package that duplicates anything
       # the lock already ships (annotated-types, opentelemetry-api, ...) is a
       # hard FileCollisionError. Instead of pulling nixpkgs' opentelemetry 1.43
-      # (its sdk imports _ExtendedAttributes, removed in the core's api 1.45.2),
-      # take the pure-Python 1.45.2 wheels — the same release as the core api.
-      # Their runtime deps (opentelemetry-api 1.45.2, typing-extensions,
+      # (its sdk imports _ExtendedAttributes, removed in the core's api 1.46.1),
+      # take the pure-Python 1.46.1 wheels — the same release as the core api.
+      # Their runtime deps (opentelemetry-api 1.46.1, typing-extensions,
       # protobuf, requests, urllib3, googleapis-common-protos) already ship in
       # the sealed venv. Upstream #43810 tracks a proper collision filter.
       hermesPy = pkgs.python3Packages;
@@ -59,27 +59,27 @@
           dontCheckRuntimeDeps = true;
         };
       otelWheels = [
-        (pyWheel "opentelemetry-sdk" "1.45.2"
-          "https://files.pythonhosted.org/packages/9f/a5/9a3b793ef48245f2336a16beb2324c2397dbb3f987cd68942f77cca06156/opentelemetry_sdk-1.45.2-py3-none-any.whl"
-          "sha256-/5dOpw7k8dUeLsFS2zfCtibHv4K7P32GEU/YcE5xmcY=")
-        (pyWheel "opentelemetry-semantic-conventions" "0.66b2"
-          "https://files.pythonhosted.org/packages/67/bd/6bf33ed31521c565931c037e9e81bac47c1acb000e850c6e24220e2a0c00/opentelemetry_semantic_conventions-0.66b2-py3-none-any.whl"
-          "sha256-TL5h5fknXVerMXCERueTjvQpHrvmp/ym96Ypxayuh9g=")
-        (pyWheel "opentelemetry-proto" "1.45.2"
-          "https://files.pythonhosted.org/packages/7e/0d/a0b8f2b9efe2ec1abdf639d3696db9b1563ebeb11d91aac08ba7341e9122/opentelemetry_proto-1.45.2-py3-none-any.whl"
-          "sha256-A6fKG0P4n9W5ZdWXWQK7JRXAyG4kKLRWg26aYUnGI1o=")
-        (pyWheel "opentelemetry-exporter-http-transport" "0.66b2"
-          "https://files.pythonhosted.org/packages/a1/b2/c622a101f31c0e6670b82f4264c4e77c161bce415bc6fc158fda0b82e218/opentelemetry_exporter_http_transport-0.66b2-py3-none-any.whl"
-          "sha256-/V9bSQwJms2hzXuQnV6JgUNr8YzIxgmNMC0RTCcXIOk=")
-        (pyWheel "opentelemetry-exporter-otlp-common" "0.66b2"
-          "https://files.pythonhosted.org/packages/a8/47/b3049e30b339c82e3c7ec1fc692185a5d5a3ba65a94c570bb39b2c0b8424/opentelemetry_exporter_otlp_common-0.66b2-py3-none-any.whl"
-          "sha256-rOhu+3VIn5JfHvgJhWrl8MfbU05K/cYkUwIiIosSNqU=")
-        (pyWheel "opentelemetry-exporter-otlp-proto-common" "1.45.2"
-          "https://files.pythonhosted.org/packages/e6/d6/0f30d38120a949aef70528f845bf539f80df62abb4b8e62fdf69c2b6df5a/opentelemetry_exporter_otlp_proto_common-1.45.2-py3-none-any.whl"
-          "sha256-r0g7JCFwKIkvAXCWcxt5SxlreFAl0uaAiHRyD9CwWoA=")
-        (pyWheel "opentelemetry-exporter-otlp-proto-http" "1.45.2"
-          "https://files.pythonhosted.org/packages/32/65/f64d7d2450217e2989714e1dee15e19bf79a77a313387abac0cac77bc10e/opentelemetry_exporter_otlp_proto_http-1.45.2-py3-none-any.whl"
-          "sha256-bk0CUTiCnQ7leUaTDCzK1kka1NkqlY6cfuppJ4/mDPw=")
+        (pyWheel "opentelemetry-sdk" "1.46.1"
+          "https://files.pythonhosted.org/packages/13/2b/8d7b9f35dfa54e9c25949596468e03aa717dda2784ecd77cb15b4f9be1e4/opentelemetry_sdk-1.46.1-py3-none-any.whl"
+          "sha256-OaYLhx6tLYZ5w1Xh4DwDrZWkgVw2t/bWLJ17zCpyqAs=")
+        (pyWheel "opentelemetry-semantic-conventions" "0.67b1"
+          "https://files.pythonhosted.org/packages/86/79/f9dd026aae9d361774fcf697c8494dd89f9817636bbccb23bc884ef92f02/opentelemetry_semantic_conventions-0.67b1-py3-none-any.whl"
+          "sha256-15HopolJxgax5HwOqtyi6n4QCSOFLnzQ0pV/XGtGsZw=")
+        (pyWheel "opentelemetry-proto" "1.46.1"
+          "https://files.pythonhosted.org/packages/6e/5f/01c1224ed1b5837b97b2ac3090bad33f192e66d2ccfb6c9b07dc31663a96/opentelemetry_proto-1.46.1-py3-none-any.whl"
+          "sha256-Q0ytbjb1oAmjWAWrsP6z/XoGGpq0P8+LMzEtKlULl5M=")
+        (pyWheel "opentelemetry-exporter-http-transport" "0.67b1"
+          "https://files.pythonhosted.org/packages/1f/a2/76d6fe417e3aab5ebdc899aea3d25d4c4f9ffa65f1dbb3eb055229ef8b19/opentelemetry_exporter_http_transport-0.67b1-py3-none-any.whl"
+          "sha256-YDPgxeS70HECfDXQZy4AchJELUAAWBFhu2jrwcksWKY=")
+        (pyWheel "opentelemetry-exporter-otlp-common" "0.67b1"
+          "https://files.pythonhosted.org/packages/fa/72/83e7c71bfdb1912922b35d53f06171bd31ddb8e812d63b173f3df9083cf4/opentelemetry_exporter_otlp_common-0.67b1-py3-none-any.whl"
+          "sha256-RMVGwwZl3olTR7N6q4Hceuc9R3v3QKrp7yhDG1ItQBU=")
+        (pyWheel "opentelemetry-exporter-otlp-proto-common" "1.46.1"
+          "https://files.pythonhosted.org/packages/66/00/d9411780634917e0303e458841c60ce667e68c843575c0b258027b699f22/opentelemetry_exporter_otlp_proto_common-1.46.1-py3-none-any.whl"
+          "sha256-Wviv/ph0DUwg5BO/95j5EzHe0Eeo0ebdr8dSUaRQ4Lw=")
+        (pyWheel "opentelemetry-exporter-otlp-proto-http" "1.46.1"
+          "https://files.pythonhosted.org/packages/d4/a1/1cc89b2eb2dc3f6e649e822f8dd290821626f8569ac10340b23c2cd449e2/opentelemetry_exporter_otlp_proto_http-1.46.1-py3-none-any.whl"
+          "sha256-WQ3UBsTxfYP25UEIzoulzd1NkpTE37DPuRnoVmkZ014=")
       ];
 
       # Langfuse Python SDK 4.15.2: the official langfuse plugin pins `==4.15.2`;
